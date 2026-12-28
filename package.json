@@ -1,0 +1,35 @@
+{
+  "name": "qbtc-claim-web-app",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "serve": "node serve.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@ledgerhq/hw-app-btc": "^13.0.0",
+    "@ledgerhq/hw-transport-webhid": "^6.36.0",
+    "@noble/curves": "^2.5.1",
+    "@noble/hashes": "^2.5.1",
+    "@scure/base": "^2.5.1",
+    "@trezor/connect-web": "^10.0.1"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vite": "^8.4.4",
+    "vite-plugin-node-polyfills": "^0.28.0",
+    "vitest": "^4.1.12"
+  },
+  "description": "Single-page app to claim QBTC with any Bitcoin wallet",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "overrides": {
+    "semver": "^7.8.6"
+  }
+}

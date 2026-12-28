@@ -1,0 +1,10 @@
+{
+  "proofServiceUrl": "http://localhost:8090",
+  "lcdUrl": "http://localhost:1317",
+  "btcApiUrl": "https://mempool.space/api",
+  "chainId": "",
+  "addressPrefix": "qbtc",
+  "txExplorerUrl": "",
+  "trezorManifestEmail": "",
+  "broadcastWithProve": false
+}

@@ -1,0 +1,6 @@
+node_modules/
+dist/
+# Per-environment configs (see README): public/config.<name>.local.json
+public/config.*.local.json
+*.log
+.DS_Store
