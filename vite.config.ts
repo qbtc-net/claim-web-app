@@ -3,18 +3,13 @@ import { nodePolyfills } from 'vite-plugin-node-polyfills';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '.', '');
-  // PROOF_SERVICE_PROXY=http://host:port serves that proof-service at
-  // /proof-service on the dev and preview servers, for a service that sends
-  // no CORS headers.
-  const proxy = env.PROOF_SERVICE_PROXY
-    ? {
-        '/proof-service': {
-          target: env.PROOF_SERVICE_PROXY,
-          changeOrigin: true,
-          rewrite: (p: string) => p.replace(/^\/proof-service/, ''),
-        },
-      }
-    : undefined;
+  // For back ends that send no CORS headers, the dev and preview servers can
+  // forward to them:
+  //   PROOF_SERVICE_PROXY=http://host:port  serves that proof-service at /proof-service
+  //   LCD_PROXY=http://host:port            serves that qbtc REST node at /lcd
+  const forward = (prefix: string, target: string | undefined) =>
+    target ? { [prefix]: { target, changeOrigin: true, rewrite: (p: string) => p.slice(prefix.length) } } : {};
+  const proxy = { ...forward('/proof-service', env.PROOF_SERVICE_PROXY), ...forward('/lcd', env.LCD_PROXY) };
   return {
     // Relative asset paths, so dist/ can be served from any sub-path.
     base: './',

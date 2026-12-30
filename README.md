@@ -81,12 +81,40 @@ npm test           # vitest: claim message, digest, address and signature checks
 npm run build      # static site in dist/
 ```
 
-For a proof-service that sends no CORS headers, set `proofServiceUrl` to
-`/proof-service` and let the dev or preview server forward it:
+### Back ends without CORS headers
+
+The dev and preview servers can forward to a back end that sends no CORS
+headers. Set the URL in the config to the path, and name the real service in
+an environment variable:
+
+| Config | Variable | Served at |
+|---|---|---|
+| `"proofServiceUrl": "/proof-service"` | `PROOF_SERVICE_PROXY` | `/proof-service` |
+| `"lcdUrl": "/lcd"` | `LCD_PROXY` | `/lcd` |
 
 ```bash
-PROOF_SERVICE_PROXY=http://<host>:8090 npm run dev
+PROOF_SERVICE_PROXY=http://<host>:8090 LCD_PROXY=http://<host>:1317 npm run dev
 ```
+
+### Dev mode
+
+Open the dev server with `?dev` in the URL (`http://localhost:5173/?dev`) to
+try all five steps without a Bitcoin wallet or claimable coins:
+
+- **Step 1** offers "Use a throwaway key": a new random key, kept only in the
+  page's memory, with a `bc1q…` address. In step 4 it signs the claim message
+  for real, so the page's normal signature check runs.
+- **Step 2** adds a fake output, labelled as such, when the address has
+  nothing to claim.
+- **Step 3** can fill a random qbtc address.
+- **Step 5** sends nothing to the proof-service while the fake output is
+  selected. A menu picks what to simulate: success, a busy prover, a failed
+  proof, or a failed submit.
+
+The page still reads the config, the REST node and the Bitcoin explorer as
+usual, so those must be reachable. Dev mode exists only on the Vite dev
+server (`npm run dev`). A production build contains none of its code, and
+`?dev` does nothing there.
 
 The test fixtures in `src/claim.test.ts` were made with qbtc's Go `x/qbtc/zk`
 package, so the browser checks are tested against the code the chain runs.
@@ -94,11 +122,13 @@ package, so the browser checks are tested against the code the chain runs.
 ## Running a build without Vite
 
 `serve.mjs` serves `dist/` on `http://localhost:5180` and forwards
-`/proof-service/*` to `PROOF_SERVICE`. It is plain Node 14+ with no
-dependencies, so a built `dist/` and this file are all a machine needs:
+`/proof-service/*` to `PROOF_SERVICE`. With `LCD_PROXY` set, it also forwards
+`/lcd/*` to that qbtc REST node. It is plain Node 14+ with no dependencies, so
+a built `dist/` and this file are all a machine needs:
 
 ```bash
 PROOF_SERVICE=http://<host>:8090 node serve.mjs
+PROOF_SERVICE=http://<host>:8090 LCD_PROXY=http://<host>:1317 node serve.mjs
 ```
 
 `PORT` and `SITE_DIR` change the port and the folder it serves. It listens on

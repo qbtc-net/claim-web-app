@@ -26,6 +26,7 @@ import {
   formatBtc,
 } from './claim';
 import { type Config, loadConfig } from './config';
+import type { MockOutcome } from './dev';
 import { extensions } from './wallets/extension';
 import { type ScriptKind, scriptKinds } from './wallets/hardware';
 import type { SigningWallet } from './wallets/types';
@@ -67,7 +68,12 @@ type Method = 'extension' | 'hardware' | 'paste';
 
 interface Row extends BtcUtxo {
   status?: UtxoStatus;
+  /** Dev mode only: a fake output that exists on no chain. */
+  placeholder?: boolean;
 }
+
+/** The dev-mode helpers. Set only on the Vite dev server with ?dev in the URL, see loadDevMode. */
+let dev: typeof import('./dev') | undefined;
 
 const state = {
   cfg: undefined as unknown as Config,
@@ -140,7 +146,14 @@ function renderStep1() {
         : state.method === 'hardware'
           ? hardwarePanel()
           : pastePanel();
-  setStep(1, tabs, panel);
+  setStep(1, dev && devWalletPanel(), tabs, panel);
+}
+
+function devWalletPanel(): Node {
+  return note('warn',
+    'Dev mode: skip the wallet and use a key that exists only in this page. ',
+    h('button', { class: 'small', onclick: () => connected(dev!.devWallet()) }, 'Use a throwaway key'),
+  );
 }
 
 function extensionPanel(): Node {
@@ -343,6 +356,13 @@ async function renderStep2() {
     if (row.status.state === 'claimable' && state.selected.size < MAX_UTXOS_PER_CLAIM) state.selected.add(key(row));
     drawUtxos();
   });
+  // Dev mode: an address with nothing to claim gets a fake output, so the later steps can be reached.
+  if (dev && state.btc?.address === address && !state.rows.some((r) => r.status?.state === 'claimable')) {
+    const fake: Row = dev.placeholderUtxo();
+    state.rows.unshift(fake);
+    state.selected.add(key(fake));
+    drawUtxos();
+  }
 }
 
 function statusCell(s: UtxoStatus | undefined): Node {
@@ -398,10 +418,10 @@ function drawUtxos() {
                   drawUtxos();
                 },
               })),
-              h('td', {}, h('code', { title: k }, `${r.txid.slice(0, 10)}…:${r.vout}`)),
+              h('td', {}, dev && r.placeholder ? h('strong', {}, 'Fake output') : h('code', { title: k }, `${r.txid.slice(0, 10)}…:${r.vout}`)),
               h('td', { class: 'num' }, formatBtc(r.value)),
               h('td', { class: 'num' }, r.status && 'entitled' in r.status ? formatBtc(r.status.entitled) : '–'),
-              h('td', {}, statusCell(r.status)),
+              h('td', {}, dev && r.placeholder ? h('span', { class: 'pill wait' }, 'dev mode only') : statusCell(r.status)),
             );
           }),
         ),
@@ -411,6 +431,7 @@ function drawUtxos() {
   setStep(
     2,
     ctx.claimsDisabled && note('warn', 'Claims are not open on the network yet. You can prepare, but the final step will be refused until governance enables claims.'),
+    dev && rows.some((r) => r.placeholder) && note('warn', 'Dev mode: this address has nothing to claim, so a fake output was added. It exists on no chain, and claiming it is simulated.'),
     table,
     claimable.length > MAX_UTXOS_PER_CLAIM && note('info', `One claim can include at most ${MAX_UTXOS_PER_CLAIM} outputs. Claim the rest afterwards with a second claim.`),
     h('div', { class: 'actions' },
@@ -450,6 +471,7 @@ function renderStep3() {
   setStep(
     3,
     h('label', { class: 'field' }, 'qbtc address to receive the QBTC', dest),
+    dev && h('button', { class: 'small', onclick: () => { dest.value = dev!.sampleQbtcAddress(state.cfg.addressPrefix); } }, 'Dev mode: fill a random address'),
     h('p', { class: 'muted' }, 'Create one in a qbtc wallet (for example Vultisig, or “qbtcd keys add”). It must be a post-quantum ML-DSA account, and you do not need any funds in it.'),
     h('label', { class: 'field' }, 'Referrer (optional)', ref),
     status,
@@ -565,8 +587,13 @@ function renderStep5() {
   const utxos = state.rows.filter((r) => state.selected.has(key(r))).map((r) => ({ txid: r.txid, vout: r.vout }));
   const log = h('div', { class: 'progress' });
   const claimBtn = h('button', { class: 'primary', onclick: () => void run() }, 'Generate proof and claim');
+  // Dev mode: a fake output cannot be proved, so the proof-service is replaced by a mock.
+  const mocked = dev && state.rows.some((r) => r.placeholder && state.selected.has(key(r))) ? dev : undefined;
+  const outcome = mocked && h('select', {}, ...mocked.mockOutcomes.map(([value, label]) => h('option', { value }, label)));
+  const service = mocked && outcome ? mocked.mockProofService(() => outcome.value as MockOutcome) : { prove, broadcast };
   setStep(
     5,
+    outcome && note('warn', 'Dev mode: a fake output is selected, so nothing is sent to the proof-service. ', h('label', {}, 'Simulate: ', outcome)),
     h('p', {}, `The proof-service turns your signature into a zero-knowledge proof (this takes about 20–60 seconds), then submits the claim. No fee is charged.`),
     h('p', { class: 'muted' }, 'The proof-service sees your Bitcoin public key, but the chain never does. To keep it fully private, run zkprover yourself.'),
     h('div', { class: 'actions left' }, claimBtn),
@@ -589,7 +616,7 @@ function renderStep5() {
       }
       if (!claim) claim = (await proveWithRetry(false)).claim;
       log.append(note('info', 'Submitting the claim to the qbtc network…'));
-      done(await broadcast(state.cfg, claim));
+      done(await service.broadcast(state.cfg, claim));
     } catch (e) {
       log.append(note('error', `Claim failed: ${errorText(e)}`), claim ? downloadLink(claim) : '');
       claimBtn.textContent = claim ? 'Retry submitting' : 'Try again';
@@ -608,7 +635,7 @@ function renderStep5() {
     try {
       for (let attempt = 0; ; attempt++) {
         try {
-          const res = await prove(state.cfg, {
+          const res = await service.prove(state.cfg, {
             signature: state.signature,
             bitcoin_address: state.btc!.address,
             utxos,
@@ -673,7 +700,20 @@ function downloadLink(claim: ClaimMsg): Node {
 // ---------------------------------------------------------------------------
 // Boot
 
+/**
+ * Turns dev mode on: only on the Vite dev server, and only with ?dev in the
+ * URL. import.meta.env.DEV is the constant false in a production build, so the
+ * bundler drops this import and dist/ has no dev-mode code.
+ */
+async function loadDevMode() {
+  if (import.meta.env.DEV && new URLSearchParams(location.search).has('dev')) {
+    dev = await import('./dev');
+    document.querySelector('header')!.append(note('warn', 'Dev mode is on: a throwaway wallet, fake outputs and a simulated claim are available. Remove ?dev from the URL to turn it off.'));
+  }
+}
+
 async function main() {
+  await loadDevMode();
   try {
     state.cfg = await loadConfig();
     state.chainId = await fetchChainId(state.cfg);
