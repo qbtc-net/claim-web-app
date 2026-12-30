@@ -32,6 +32,7 @@ whatever wallet holds their coins. The chain and the proof-service live in
 | UniSat | Extension, `signMessage(msg, 'ecdsa')` |
 | OKX Wallet | Extension, `okxwallet.bitcoin.signMessage(msg, 'ecdsa')` |
 | Xverse | Extension, `signMessage` with `protocol: 'ECDSA'`. Its default payment address (`3…`) cannot claim; the user must switch to Native SegWit |
+| Vultisig | Extension, `vultisig.bitcoin.signMessage(msg, 'ecdsa')`. Also gives the qbtc address for step 3 (below) |
 | Ledger | WebHID (Chrome, Edge, Brave) with `@ledgerhq/hw-app-btc`; reads the first 10 receive and 5 change addresses |
 | Trezor | Trezor Connect popup; same address scan. Needs `trezorManifestEmail` |
 | Sparrow, Electrum, Trezor Suite, Coldcard, Bitcoin Core, custodians | Copy the message, sign elsewhere, paste the signature or the whole armored block |
@@ -39,6 +40,15 @@ whatever wallet holds their coins. The chain and the proof-service live in
 The chain accepts only BIP-137 ("legacy" / ECDSA) message signatures. Wallets
 that sign only with BIP-322 (MetaMask's Bitcoin accounts, for example) cannot
 be used; the page recognises such a signature and says so.
+
+Vultisig can fill in the destination, because the same vault can hold a qbtc
+address. After connecting it in step 1, step 3 fills in the vault's address by
+itself; with any other wallet, step 3 has a "Connect Vultisig" button. A vault
+has a qbtc address only if it has a post-quantum (ML-DSA) key, and the page
+says so when it has none. The extension connects a site to one vault at a
+time. If another vault is chosen for the destination, the page asks for the
+vault that holds the Bitcoin address again before signing. "Change" in step 1
+disconnects Vultisig, so another vault can be chosen.
 
 Browsers enable Ledger (WebHID) and the Copy button only on pages served over
 HTTPS or from `localhost`. Deploy the page behind HTTPS.

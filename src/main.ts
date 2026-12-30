@@ -31,6 +31,7 @@ import type { MockOutcome } from './dev';
 import { extensions } from './wallets/extension';
 import { type ScriptKind, scriptKinds } from './wallets/hardware';
 import type { SigningWallet } from './wallets/types';
+import { requestQbtcAddress, vultisigHasQbtc } from './wallets/vultisig';
 
 // ---------------------------------------------------------------------------
 // DOM helper
@@ -93,6 +94,8 @@ const state = {
   rows: [] as Row[],
   selected: new Set<string>(),
   destination: '',
+  /** The qbtc address Vultisig last filled in, to tell it from one the user typed. */
+  vultisigDestination: '',
   referrer: new URLSearchParams(location.search).get('ref') ?? '',
   signature: '',
   busy: false,
@@ -322,19 +325,32 @@ function addressPicker(list: SigningWallet['addresses']): Node {
         );
       }),
     ),
-    h('button', { class: 'link', onclick: () => { state.offered = undefined; state.wallet = undefined; renderStep1(); } }, '← Use another wallet'),
+    h('button', { class: 'link', onclick: () => void changeAddress() }, '← Use another wallet'),
   );
+}
+
+/** Back to an empty step 1. The wallet is disconnected first, so the user can pick another account in it. */
+async function changeAddress() {
+  const wallet = state.wallet;
+  state.btc = undefined;
+  state.offered = undefined;
+  state.wallet = undefined;
+  // If this fails, the wallet only offers the same account again.
+  await wallet?.disconnect?.().catch(() => {});
+  renderStep1();
 }
 
 function chooseAddress(address: string, hash160: Uint8Array) {
   state.btc = { address, hash160 };
   state.signature = '';
+  // This wallet fills in its own qbtc address, so drop one that came from an earlier vault.
+  if (state.wallet?.qbtcAddress && state.destination === state.vultisigDestination) state.destination = '';
   setStep(
     1,
     h('div', { class: 'summary' },
       h('code', {}, address),
       state.wallet && h('span', { class: 'meta' }, `via ${state.wallet.name}`),
-      h('button', { class: 'link', onclick: () => { state.btc = undefined; state.offered = undefined; renderStep1(); } }, 'Change'),
+      h('button', { class: 'link', onclick: () => void changeAddress() }, 'Change'),
     ),
   );
   void renderStep2();
@@ -469,6 +485,49 @@ function outputsSummary(): Node {
   );
 }
 
+/**
+ * Fills the destination field from the Vultisig extension: by itself when
+ * Vultisig was connected in step 1, otherwise when the user asks for it.
+ */
+function vultisigDestination(dest: HTMLInputElement): Node {
+  const slot = h('div', { class: 'optional' });
+  const askButton = (label: string) => h('button', { class: 'small', onclick: () => void ask() }, label);
+  const showFilled = () => slot.replaceChildren(h('span', { class: 'muted small' }, 'Filled in from your Vultisig vault. To use another address, paste it over this one.'));
+  const show = (address: string | undefined) => {
+    if (!address) {
+      slot.replaceChildren(
+        note('warn', 'This Vultisig vault has no qbtc address, because it has no post-quantum (ML-DSA) key. To add one, open Vultisig and go to Vault Settings → Advanced → Post-Quantum Key, then try again. You can also paste a qbtc address from elsewhere.'),
+        askButton('Try Vultisig again'),
+      );
+      return;
+    }
+    dest.value = address;
+    state.vultisigDestination = address;
+    showFilled();
+  };
+  const ask = async () => {
+    slot.replaceChildren(note('info', 'Confirm in the Vultisig extension…'));
+    try {
+      show(await requestQbtcAddress());
+    } catch (e) {
+      slot.replaceChildren(note('error', `Vultisig: ${errorText(e)}`), askButton('Try Vultisig again'));
+    }
+  };
+
+  const connected = state.wallet?.qbtcAddress;
+  const askLabel = connected ? 'Use my Vultisig address' : 'Connect Vultisig';
+  if (dest.value !== '' && dest.value === state.vultisigDestination) showFilled();
+  else if (connected && dest.value === '') {
+    slot.append(note('info', 'Reading your qbtc address from Vultisig…'));
+    connected().then(
+      // Keep what the user typed in the meantime.
+      (address) => (dest.value === '' ? show(address) : slot.replaceChildren(askButton(askLabel))),
+      () => slot.replaceChildren(askButton(askLabel)),
+    );
+  } else if (vultisigHasQbtc()) slot.append(askButton(askLabel));
+  return slot;
+}
+
 function renderStep3() {
   setStep(2, outputsSummary());
   activate(3);
@@ -499,6 +558,7 @@ function renderStep3() {
   setStep(
     3,
     h('label', { class: 'field' }, 'qbtc address to receive the QBTC', dest),
+    vultisigDestination(dest),
     dev && h('button', { class: 'small', onclick: () => { dest.value = dev!.sampleQbtcAddress(state.cfg.addressPrefix); } }, 'Dev mode: fill a random address'),
     more('Create the address in a qbtc wallet (for example Vultisig, or “qbtcd keys add”). It must be a post-quantum ML-DSA account, and it needs no funds.'),
     refSlot,
@@ -559,12 +619,16 @@ function renderStep4() {
     state.wallet &&
     h('button', {
       class: 'primary',
-      onclick: async () => {
+      onclick: async (e: Event) => {
+        const button = e.currentTarget as HTMLButtonElement;
+        button.disabled = true;
         status.replaceChildren(note('info', state.wallet!.confirmHint));
         try {
           accept(await state.wallet!.sign(state.btc!.address, message));
         } catch (e) {
           status.replaceChildren(note('error', `${state.wallet!.name}: ${errorText(e)}`));
+        } finally {
+          button.disabled = false;
         }
       },
     }, `Sign with ${state.wallet.name}`);
