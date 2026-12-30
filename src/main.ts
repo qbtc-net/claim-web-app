@@ -62,6 +62,9 @@ function errorText(e: unknown): string {
 
 const note = (kind: 'info' | 'warn' | 'error' | 'ok', ...children: Child[]) => h('div', { class: `note ${kind}` }, ...children);
 
+/** Detail a step can do without on screen, folded behind "Learn more". */
+const more = (...children: Child[]) => h('details', { class: 'more' }, h('summary', {}, 'Learn more'), h('p', {}, ...children));
+
 // ---------------------------------------------------------------------------
 // State
 
@@ -191,7 +194,7 @@ function extensionPanel(): Node {
     {},
     list,
     status,
-    h('p', { class: 'muted' }, 'Using a different extension? Use “Any other wallet” and paste a signature. The wallet must be able to make a standard (BIP-137 / ECDSA) message signature. Wallets that sign only with BIP-322 do not work.'),
+    more('Using a different extension? Use “Any other wallet” and paste a signature. The wallet must be able to make a standard (BIP-137 / ECDSA) message signature. Wallets that sign only with BIP-322 do not work.'),
   );
 }
 
@@ -244,7 +247,7 @@ function hardwarePanel(): Node {
     h('div', { class: 'row' }, h('label', {}, 'Address type ', kind), h('label', {}, 'Account # ', account)),
     h('div', { class: 'wallet-grid' }, ledgerBtn, trezorBtn),
     status,
-    h('p', { class: 'muted' }, 'The page reads the first 10 receive and 5 change addresses of the account. For Coldcard, Keystone, Passport, BitBox or another device, use “Any other wallet” and sign with the device’s companion app.'),
+    more('The page reads the first 10 receive and 5 change addresses of the account. For Coldcard, Keystone, Passport, BitBox or another device, use “Any other wallet” and sign with the device’s companion app.'),
   );
 }
 
@@ -267,7 +270,7 @@ function pastePanel(): Node {
     h('label', { class: 'field' }, 'Bitcoin address that holds the coins', input),
     status,
     h('button', { class: 'primary', onclick: go }, 'Continue'),
-    h('p', { class: 'muted' }, 'You will sign a short message with this address in your own wallet (Sparrow, Electrum, Trezor Suite, Coldcard, Bitcoin Core, a custodian…) and paste the signature here.'),
+    h('p', { class: 'muted' }, 'You will sign a short message in your own wallet and paste the signature here.'),
   );
 }
 
@@ -444,7 +447,7 @@ function drawUtxos() {
       h('div', { class: 'total' }, `${selectedRows.length} selected · ${formatBtc(total)} QBTC`),
       h('button', { class: 'primary', disabled: selectedRows.length === 0, onclick: () => renderStep3() }, 'Continue'),
     ),
-    h('p', { class: 'muted' }, `New outputs need ${ctx.minConfirmations} Bitcoin confirmations before they can be claimed. The chain has processed Bitcoin block ${ctx.lastProcessedBlock.toLocaleString('en-US')}.`),
+    more(`New outputs need ${ctx.minConfirmations} Bitcoin confirmations before they can be claimed. The chain has processed Bitcoin block ${ctx.lastProcessedBlock.toLocaleString('en-US')}.`),
   );
 }
 
@@ -495,7 +498,7 @@ function renderStep3() {
     3,
     h('label', { class: 'field' }, 'qbtc address to receive the QBTC', dest),
     dev && h('button', { class: 'small', onclick: () => { dest.value = dev!.sampleQbtcAddress(state.cfg.addressPrefix); } }, 'Dev mode: fill a random address'),
-    h('p', { class: 'muted' }, 'Create one in a qbtc wallet (for example Vultisig, or “qbtcd keys add”). It must be a post-quantum ML-DSA account, and you do not need any funds in it.'),
+    more('Create the address in a qbtc wallet (for example Vultisig, or “qbtcd keys add”). It must be a post-quantum ML-DSA account, and it needs no funds.'),
     refSlot,
     status,
     h('button', { class: 'primary', onclick: go }, 'Continue'),
@@ -584,7 +587,7 @@ function renderStep4() {
 
   setStep(
     4,
-    h('p', {}, 'Sign this exact message with ', h('code', {}, state.btc!.address), '. Signing does not move your bitcoin and costs nothing.'),
+    h('p', {}, 'Sign this exact message with ', h('code', {}, state.btc!.address), '.'),
     h('div', { class: 'message' }, messageCode, copyBtn),
     signBtn && h('div', { class: 'actions left' }, signBtn),
     h('details', { open: !state.wallet },
@@ -617,8 +620,8 @@ function renderStep5() {
   setStep(
     5,
     outcome && note('warn', 'Dev mode: a fake output is selected, so nothing is sent to the proof-service. ', h('label', {}, 'Simulate: ', outcome)),
-    h('p', {}, `The proof-service turns your signature into a zero-knowledge proof (this takes about 20–60 seconds), then submits the claim. No fee is charged.`),
-    h('p', { class: 'muted' }, 'The proof-service sees your Bitcoin public key, but the chain never does. To keep it fully private, run zkprover yourself.'),
+    h('p', {}, 'Making the proof takes about 20–60 seconds. No fee is charged.'),
+    more('The proof-service turns your signature into a zero-knowledge proof and submits the claim. It sees your Bitcoin public key, but the chain never does. To keep the key private, run zkprover yourself.'),
     h('div', { class: 'actions left' }, claimBtn),
     log,
   );

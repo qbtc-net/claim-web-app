@@ -47,7 +47,7 @@ footer { padding-bottom: 40px; }
 
 .step { background: var(--card); border: 1px solid var(--border); border-radius: 12px; margin: 16px 0; padding: 16px 20px; }
 .step h2 { margin: 0; font-size: 17px; display: flex; align-items: center; gap: 10px; }
-.step .badge { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--border); font-size: 14px; }
+.step .badge { flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--border); font-size: 14px; }
 .step.active .badge { background: var(--accent); color: var(--accent-text); }
 .step.done .badge { background: var(--ok); color: var(--card); }
 .step .body:empty { display: none; }
@@ -61,6 +61,7 @@ footer { padding-bottom: 40px; }
 .step.done .badge { width: 22px; height: 22px; font-size: 12px; }
 .step.done .count { display: none; }
 .step.done .body { flex: 1 1 280px; min-width: 0; margin-top: 0; }
+.step.done .summary { gap: 0 10px; }
 
 button, .wallet { font: inherit; cursor: pointer; border: 1px solid var(--border); background: var(--card); color: var(--text); border-radius: 8px; padding: 8px 14px; }
 button:disabled { cursor: not-allowed; opacity: 0.5; }
@@ -117,6 +118,9 @@ table.utxos { width: 100%; border-collapse: collapse; font-size: 14px; }
 .message code { flex: 1; }
 details { margin: 10px 0; }
 summary { cursor: pointer; font-weight: 500; }
+details.more { font-size: 14px; color: var(--muted); }
+details.more summary { font-weight: 400; }
+details.more p { margin: 6px 0 0; }
 .guides details { margin: 4px 0 4px 12px; }
 .guides ol { margin: 6px 0; padding-left: 22px; }
 .progress .note { margin: 6px 0; }
