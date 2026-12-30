@@ -8,7 +8,10 @@ export interface Config {
   lcdUrl: string;
   /** Esplora-compatible Bitcoin API (mempool.space, blockstream.info) used to list an address's UTXOs. */
   btcApiUrl: string;
-  /** Chain ID for the claim message. Empty: read from the LCD's node info. */
+  /**
+   * Chain ID for the claim message. The page stops if the LCD node reports
+   * another network. Empty: taken from the node, for local development.
+   */
   chainId: string;
   /** bech32 prefix of qbtc account addresses. */
   addressPrefix: string;

@@ -72,6 +72,8 @@ interface Row extends BtcUtxo {
 const state = {
   cfg: undefined as unknown as Config,
   chainId: '',
+  /** True when chainId came from the node because config.json does not pin one. */
+  chainIdFromNode: false,
   ctx: undefined as ClaimContext | undefined,
   method: 'extension' as Method,
   wallet: undefined as SigningWallet | undefined,
@@ -550,7 +552,7 @@ function renderStep4() {
       h('details', { class: 'advanced' }, h('summary', {}, 'Advanced'),
         h('p', { class: 'muted' }, 'BIP-137 digest (SHA256d of the Bitcoin Signed Message envelope), for raw signers:'),
         h('code', { class: 'block' }, digestHex),
-        h('p', { class: 'muted' }, `Chain ID: ${state.chainId}`),
+        h('p', { class: 'muted' }, `Chain ID: ${state.chainId}${state.chainIdFromNode ? ' (reported by the node, not set in config.json)' : ''}`),
       ),
     ),
     status,
@@ -676,13 +678,19 @@ function downloadLink(claim: ClaimMsg): Node {
 async function main() {
   try {
     state.cfg = await loadConfig();
-    state.chainId = await fetchChainId(state.cfg);
+    const chain = await fetchChainId(state.cfg);
+    state.chainId = chain.chainId;
+    state.chainIdFromNode = chain.source === 'node';
   } catch (e) {
     $('boot').replaceChildren(note('error', `This page is not set up correctly: ${errorText(e)}. Check config.json.`));
     return;
   }
   $('boot').replaceChildren();
   $('chain').textContent = state.chainId;
+  if (state.chainIdFromNode) {
+    const node = new URL(state.cfg.lcdUrl, location.href).host;
+    $('chain').after(` (reported by the node at ${node}, not set in config.json)`);
+  }
   renderStep1();
 }
 
