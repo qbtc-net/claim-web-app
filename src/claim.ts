@@ -8,6 +8,7 @@ import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { ripemd160 } from '@noble/hashes/legacy.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { base64, bech32, bech32m, createBase58check, hex } from '@scure/base';
+import type { UtxoStatus } from './api';
 
 export const CLAIM_MESSAGE_VERSION = 'qbtc-claim-v1';
 export const MAX_UTXOS_PER_CLAIM = 50;
@@ -118,6 +119,22 @@ export function checkQbtcAddress(input: string, prefix: string): { ok: true; add
   const len = bech32.fromWords(decoded.words).length;
   if (len !== 20 && len !== 32) return { ok: false, reason: 'This address has the wrong length.' };
   return { ok: true, address };
+}
+
+// ---------------------------------------------------------------------------
+// Output selection
+
+/**
+ * True when step 2 leaves the user nothing to decide and nothing they must
+ * read first, so the page can select every claimable output and move on:
+ * every output was checked without an error, at least one is claimable, all
+ * claimable ones fit in one claim, and claims are open on the network.
+ */
+export function canSkipOutputSelection(statuses: (UtxoStatus | undefined)[], claimsDisabled: boolean): boolean {
+  if (claimsDisabled) return false;
+  if (statuses.some((s) => !s || s.state === 'error')) return false;
+  const claimable = statuses.filter((s) => s?.state === 'claimable').length;
+  return claimable > 0 && claimable <= MAX_UTXOS_PER_CLAIM;
 }
 
 // ---------------------------------------------------------------------------

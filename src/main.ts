@@ -18,6 +18,7 @@ import {
 import {
   MAX_UTXOS_PER_CLAIM,
   bitcoinSignedMessageDigest,
+  canSkipOutputSelection,
   checkBtcAddress,
   checkQbtcAddress,
   checkSignature,
@@ -351,25 +352,28 @@ async function renderStep2() {
   if (state.btc?.address !== address) return;
   state.rows = utxos;
   state.selected.clear();
-  drawUtxos();
   const ctx = state.ctx!;
+  let checked = 0;
   await mapLimit(state.rows, 6, async (row) => {
     row.status = await checkUtxo(state.cfg, row, address, ctx);
     if (state.btc?.address !== address) return;
     if (row.status.state === 'claimable' && state.selected.size < MAX_UTXOS_PER_CLAIM) state.selected.add(key(row));
-    drawUtxos();
+    setStep(2, note('info', `Checking outputs on the qbtc chain… ${++checked} of ${state.rows.length}`));
   });
+  if (state.btc?.address !== address) return;
   // Dev mode: an address with nothing to claim gets a fake output, so the later steps can be reached.
-  if (dev && state.btc?.address === address && !state.rows.some((r) => r.status?.state === 'claimable')) {
+  if (dev && !state.rows.some((r) => r.status?.state === 'claimable')) {
     const fake: Row = dev.placeholderUtxo();
     state.rows.unshift(fake);
     state.selected.add(key(fake));
-    drawUtxos();
   }
+  // The common case needs no table: everything claimable is selected, so go on to step 3.
+  if (canSkipOutputSelection(state.rows.map((r) => r.status), ctx.claimsDisabled)) renderStep3();
+  else drawUtxos();
 }
 
 function statusCell(s: UtxoStatus | undefined): Node {
-  if (!s) return h('span', { class: 'pill' }, 'checking…');
+  if (!s) return h('span', { class: 'pill' }, 'not checked');
   const blocks = (n: number) => `about ${n} blocks (~${n >= 6 ? `${Math.round(n / 6)} h` : `${n * 10} min`})`;
   switch (s.state) {
     case 'claimable':
@@ -394,7 +398,6 @@ function drawUtxos() {
   const claimable = rows.filter((r) => r.status?.state === 'claimable');
   const selectedRows = rows.filter((r) => state.selected.has(key(r)));
   const total = selectedRows.reduce((n, r) => n + (r.status?.state === 'claimable' ? r.status.entitled : 0n), 0n);
-  const checking = rows.some((r) => !r.status);
 
   const table = rows.length
     ? h(
@@ -438,7 +441,7 @@ function drawUtxos() {
     table,
     claimable.length > MAX_UTXOS_PER_CLAIM && note('info', `One claim can include at most ${MAX_UTXOS_PER_CLAIM} outputs. Claim the rest afterwards with a second claim.`),
     h('div', { class: 'actions' },
-      h('div', { class: 'total' }, checking ? 'Checking outputs on the qbtc chain…' : `${selectedRows.length} selected · ${formatBtc(total)} QBTC`),
+      h('div', { class: 'total' }, `${selectedRows.length} selected · ${formatBtc(total)} QBTC`),
       h('button', { class: 'primary', disabled: selectedRows.length === 0, onclick: () => renderStep3() }, 'Continue'),
     ),
     h('p', { class: 'muted' }, `New outputs need ${ctx.minConfirmations} Bitcoin confirmations before they can be claimed. The chain has processed Bitcoin block ${ctx.lastProcessedBlock.toLocaleString('en-US')}.`),
@@ -448,9 +451,21 @@ function drawUtxos() {
 // ---------------------------------------------------------------------------
 // Step 3: destination
 
+/** Step 2 as one line: what will be claimed, with a link to the table. */
+function outputsSummary(): Node {
+  const chosen = state.rows.filter((r) => state.selected.has(key(r)));
+  const total = chosen.reduce((n, r) => n + (r.status?.state === 'claimable' ? r.status.entitled : 0n), 0n);
+  const others = state.rows.length - chosen.length;
+  return h('div', { class: 'summary' },
+    `${chosen.length} output${chosen.length === 1 ? '' : 's'} · ${formatBtc(total)} QBTC`,
+    dev && chosen.some((r) => r.placeholder) && h('span', { class: 'pill wait' }, 'fake, dev mode only'),
+    others > 0 && h('span', { class: 'meta' }, `${others} more not included`),
+    h('button', { class: 'link', onclick: () => { activate(2); drawUtxos(); } }, 'Change'),
+  );
+}
+
 function renderStep3() {
-  const n = state.selected.size;
-  setStep(2, h('div', { class: 'summary' }, `${n} output${n === 1 ? '' : 's'} selected`, h('button', { class: 'link', onclick: () => { activate(2); drawUtxos(); } }, 'Change')));
+  setStep(2, outputsSummary());
   activate(3);
   const dest = h('input', { type: 'text', value: state.destination, placeholder: `${state.cfg.addressPrefix}1…`, autocomplete: 'off', spellcheck: 'false' });
   const ref = h('input', { type: 'text', value: state.referrer, placeholder: 'optional', autocomplete: 'off', spellcheck: 'false' });
