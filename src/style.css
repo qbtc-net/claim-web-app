@@ -50,9 +50,17 @@ footer { padding-bottom: 40px; }
 .step .badge { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--border); font-size: 14px; }
 .step.active .badge { background: var(--accent); color: var(--accent-text); }
 .step.done .badge { background: var(--ok); color: var(--card); }
-.step.todo { opacity: 0.55; }
-.step.todo .body:empty, .step .body:empty { display: none; }
+.step .body:empty { display: none; }
 .step .body { margin-top: 14px; }
+.step .count { margin-left: auto; font-size: 13px; font-weight: 400; color: var(--muted); white-space: nowrap; }
+/* Only the current step is shown in full. Steps still to come are hidden, and
+   a finished step is one line: its number, its name and a summary. */
+.step.todo { display: none; }
+.step.done { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 8px 0; padding: 10px 20px; }
+.step.done h2 { font-size: 14px; font-weight: 500; color: var(--muted); }
+.step.done .badge { width: 22px; height: 22px; font-size: 12px; }
+.step.done .count { display: none; }
+.step.done .body { flex: 1 1 280px; min-width: 0; margin-top: 0; }
 
 button, .wallet { font: inherit; cursor: pointer; border: 1px solid var(--border); background: var(--card); color: var(--text); border-radius: 8px; padding: 8px 14px; }
 button:disabled { cursor: not-allowed; opacity: 0.5; }
