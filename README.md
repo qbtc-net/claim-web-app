@@ -131,6 +131,10 @@ text and Geist Mono for addresses and numbers. The fonts come from the
 nothing from a font host. Green for success is this page's own; the site has
 no colour for it.
 
+The wordmark (`public/qbtc-wordmark.svg`) and the icons (`public/favicon.*`,
+`public/apple-icon.png`) are copies of the site's. Copy them again if the
+site's change.
+
 ## Running a build without Vite
 
 `serve.mjs` serves `dist/` on `http://localhost:5180` and forwards
