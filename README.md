@@ -148,6 +148,19 @@ server (`npm run dev`). A production build contains none of its code, and
 The test fixtures in `src/claim.test.ts` were made with qbtc's Go `x/qbtc/zk`
 package, so the browser checks are tested against the code the chain runs.
 
+### Look
+
+The colours and fonts in `src/style.css` follow [qbtc.net](https://qbtc.net)
+(`btcq-org/website-landing`, `src/styles/journey.css`): dark only, Geist for
+text and Geist Mono for addresses and numbers. The fonts come from the
+`@fontsource-variable` packages and are built into `dist/`, so the page loads
+nothing from a font host. Green for success is this page's own; the site has
+no colour for it.
+
+The wordmark (`public/qbtc-wordmark.svg`) and the icons (`public/favicon.*`,
+`public/apple-icon.png`) are copies of the site's. Copy them again if the
+site's change.
+
 ## Running a build without Vite
 
 `serve.mjs` serves `dist/` on `http://localhost:5180` and forwards
