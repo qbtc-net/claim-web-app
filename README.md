@@ -9,9 +9,12 @@ whatever wallet holds their coins. The chain and the proof-service live in
    other types are refused, with the reason shown.
 2. **Outputs**: an Esplora API lists the address's unspent outputs, and each
    one is checked on the qbtc chain (entitlement, confirmations), as described
-   in qbtc's `docs/UTXO_CLAIMABILITY.md`.
+   in qbtc's `docs/UTXO_CLAIMABILITY.md`. When every claimable output fits in
+   one claim, the page selects them all and goes on to step 3; the table is
+   shown only when there is something to choose or to read first.
 3. **Destination**: the qbtc address that receives the QBTC, and an optional
-   referrer, prefilled from `?ref=<qbtc address>`.
+   referrer. The referrer field is behind an "Add a referrer" link, unless the
+   page was opened with `?ref=<qbtc address>`, which fills it in.
 4. **Signature**: the user signs the claim message
    `qbtc-claim-v1|<chain-id>|<btc address>|<destination>[|<referrer>]`. The
    page recovers the key from the signature and checks it against the address

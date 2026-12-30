@@ -1,7 +1,10 @@
 import { hex } from '@scure/base';
 import { describe, expect, it } from 'vitest';
+import type { UtxoStatus } from './api';
 import {
+  MAX_UTXOS_PER_CLAIM,
   bitcoinSignedMessageDigest,
+  canSkipOutputSelection,
   checkBtcAddress,
   checkQbtcAddress,
   checkSignature,
@@ -154,5 +157,38 @@ describe('formatBtc', () => {
   it('formats satoshis', () => {
     expect(formatBtc(123456789n)).toBe('1.23456789');
     expect(formatBtc(5000)).toBe('0.00005000');
+  });
+});
+
+describe('canSkipOutputSelection', () => {
+  const claimable: UtxoStatus = { state: 'claimable', entitled: 1000n };
+  const waiting: UtxoStatus = { state: 'waiting', entitled: 1000n, blocksRemaining: 3 };
+  const many = (n: number) => Array.from({ length: n }, () => claimable);
+
+  it('skips when everything claimable fits in one claim', () => {
+    expect(canSkipOutputSelection([claimable], false)).toBe(true);
+    expect(canSkipOutputSelection(many(MAX_UTXOS_PER_CLAIM), false)).toBe(true);
+  });
+
+  it('skips when other outputs are not claimable, since there is still nothing to choose', () => {
+    expect(canSkipOutputSelection([claimable, waiting, { state: 'claimed' }, { state: 'not-indexed' }], false)).toBe(true);
+  });
+
+  it('shows the table when there is nothing to claim', () => {
+    expect(canSkipOutputSelection([], false)).toBe(false);
+    expect(canSkipOutputSelection([waiting, { state: 'claimed' }], false)).toBe(false);
+  });
+
+  it('shows the table when the claimable outputs do not fit in one claim', () => {
+    expect(canSkipOutputSelection(many(MAX_UTXOS_PER_CLAIM + 1), false)).toBe(false);
+  });
+
+  it('shows the table when claims are not open, so the warning is seen', () => {
+    expect(canSkipOutputSelection([claimable], true)).toBe(false);
+  });
+
+  it('shows the table when a check failed or is missing, since a claimable output may be hidden behind it', () => {
+    expect(canSkipOutputSelection([claimable, { state: 'error', message: 'timed out' }], false)).toBe(false);
+    expect(canSkipOutputSelection([claimable, undefined], false)).toBe(false);
   });
 });

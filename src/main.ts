@@ -18,6 +18,7 @@ import {
 import {
   MAX_UTXOS_PER_CLAIM,
   bitcoinSignedMessageDigest,
+  canSkipOutputSelection,
   checkBtcAddress,
   checkQbtcAddress,
   checkSignature,
@@ -61,6 +62,9 @@ function errorText(e: unknown): string {
 
 const note = (kind: 'info' | 'warn' | 'error' | 'ok', ...children: Child[]) => h('div', { class: `note ${kind}` }, ...children);
 
+/** Detail a step can do without on screen, folded behind "Learn more". */
+const more = (...children: Child[]) => h('details', { class: 'more' }, h('summary', {}, 'Learn more'), h('p', {}, ...children));
+
 // ---------------------------------------------------------------------------
 // State
 
@@ -93,6 +97,9 @@ const state = {
   signature: '',
   busy: false,
 };
+
+/** True when the page was opened with ?ref=. Step 3 then shows the referrer field from the start. */
+const openedWithReferrer = state.referrer !== '';
 
 const key = (u: { txid: string; vout: number }) => `${u.txid}:${u.vout}`;
 const step = (n: number) => $(`step${n}`);
@@ -189,7 +196,7 @@ function extensionPanel(): Node {
     {},
     list,
     status,
-    h('p', { class: 'muted' }, 'Using a different extension? Use “Any other wallet” and paste a signature. The wallet must be able to make a standard (BIP-137 / ECDSA) message signature. Wallets that sign only with BIP-322 do not work.'),
+    more('Using a different extension? Use “Any other wallet” and paste a signature. The wallet must be able to make a standard (BIP-137 / ECDSA) message signature. Wallets that sign only with BIP-322 do not work.'),
   );
 }
 
@@ -242,7 +249,7 @@ function hardwarePanel(): Node {
     h('div', { class: 'row' }, h('label', {}, 'Address type ', kind), h('label', {}, 'Account # ', account)),
     h('div', { class: 'wallet-grid' }, ledgerBtn, trezorBtn),
     status,
-    h('p', { class: 'muted' }, 'The page reads the first 10 receive and 5 change addresses of the account. For Coldcard, Keystone, Passport, BitBox or another device, use “Any other wallet” and sign with the device’s companion app.'),
+    more('The page reads the first 10 receive and 5 change addresses of the account. For Coldcard, Keystone, Passport, BitBox or another device, use “Any other wallet” and sign with the device’s companion app.'),
   );
 }
 
@@ -265,7 +272,7 @@ function pastePanel(): Node {
     h('label', { class: 'field' }, 'Bitcoin address that holds the coins', input),
     status,
     h('button', { class: 'primary', onclick: go }, 'Continue'),
-    h('p', { class: 'muted' }, 'You will sign a short message with this address in your own wallet (Sparrow, Electrum, Trezor Suite, Coldcard, Bitcoin Core, a custodian…) and paste the signature here.'),
+    h('p', { class: 'muted' }, 'You will sign a short message in your own wallet and paste the signature here.'),
   );
 }
 
@@ -350,25 +357,28 @@ async function renderStep2() {
   if (state.btc?.address !== address) return;
   state.rows = utxos;
   state.selected.clear();
-  drawUtxos();
   const ctx = state.ctx!;
+  let checked = 0;
   await mapLimit(state.rows, 6, async (row) => {
     row.status = await checkUtxo(state.cfg, row, address, ctx);
     if (state.btc?.address !== address) return;
     if (row.status.state === 'claimable' && state.selected.size < MAX_UTXOS_PER_CLAIM) state.selected.add(key(row));
-    drawUtxos();
+    setStep(2, note('info', `Checking outputs on the qbtc chain… ${++checked} of ${state.rows.length}`));
   });
+  if (state.btc?.address !== address) return;
   // Dev mode: an address with nothing to claim gets a fake output, so the later steps can be reached.
-  if (dev && state.btc?.address === address && !state.rows.some((r) => r.status?.state === 'claimable')) {
+  if (dev && !state.rows.some((r) => r.status?.state === 'claimable')) {
     const fake: Row = dev.placeholderUtxo();
     state.rows.unshift(fake);
     state.selected.add(key(fake));
-    drawUtxos();
   }
+  // The common case needs no table: everything claimable is selected, so go on to step 3.
+  if (canSkipOutputSelection(state.rows.map((r) => r.status), ctx.claimsDisabled)) renderStep3();
+  else drawUtxos();
 }
 
 function statusCell(s: UtxoStatus | undefined): Node {
-  if (!s) return h('span', { class: 'pill' }, 'checking…');
+  if (!s) return h('span', { class: 'pill' }, 'not checked');
   const blocks = (n: number) => `about ${n} blocks (~${n >= 6 ? `${Math.round(n / 6)} h` : `${n * 10} min`})`;
   switch (s.state) {
     case 'claimable':
@@ -393,7 +403,6 @@ function drawUtxos() {
   const claimable = rows.filter((r) => r.status?.state === 'claimable');
   const selectedRows = rows.filter((r) => state.selected.has(key(r)));
   const total = selectedRows.reduce((n, r) => n + (r.status?.state === 'claimable' ? r.status.entitled : 0n), 0n);
-  const checking = rows.some((r) => !r.status);
 
   const table = rows.length
     ? h(
@@ -437,22 +446,39 @@ function drawUtxos() {
     table,
     claimable.length > MAX_UTXOS_PER_CLAIM && note('info', `One claim can include at most ${MAX_UTXOS_PER_CLAIM} outputs. Claim the rest afterwards with a second claim.`),
     h('div', { class: 'actions' },
-      h('div', { class: 'total' }, checking ? 'Checking outputs on the qbtc chain…' : `${selectedRows.length} selected · ${formatBtc(total)} QBTC`),
+      h('div', { class: 'total' }, `${selectedRows.length} selected · ${formatBtc(total)} QBTC`),
       h('button', { class: 'primary', disabled: selectedRows.length === 0, onclick: () => renderStep3() }, 'Continue'),
     ),
-    h('p', { class: 'muted' }, `New outputs need ${ctx.minConfirmations} Bitcoin confirmations before they can be claimed. The chain has processed Bitcoin block ${ctx.lastProcessedBlock.toLocaleString('en-US')}.`),
+    more(`New outputs need ${ctx.minConfirmations} Bitcoin confirmations before they can be claimed. The chain has processed Bitcoin block ${ctx.lastProcessedBlock.toLocaleString('en-US')}.`),
   );
 }
 
 // ---------------------------------------------------------------------------
 // Step 3: destination
 
+/** Step 2 as one line: what will be claimed, with a link to the table. */
+function outputsSummary(): Node {
+  const chosen = state.rows.filter((r) => state.selected.has(key(r)));
+  const total = chosen.reduce((n, r) => n + (r.status?.state === 'claimable' ? r.status.entitled : 0n), 0n);
+  const others = state.rows.length - chosen.length;
+  return h('div', { class: 'summary' },
+    `${chosen.length} output${chosen.length === 1 ? '' : 's'} · ${formatBtc(total)} QBTC`,
+    dev && chosen.some((r) => r.placeholder) && h('span', { class: 'pill wait' }, 'fake, dev mode only'),
+    others > 0 && h('span', { class: 'meta' }, `${others} more not included`),
+    h('button', { class: 'link', onclick: () => { activate(2); drawUtxos(); } }, 'Change'),
+  );
+}
+
 function renderStep3() {
-  const n = state.selected.size;
-  setStep(2, h('div', { class: 'summary' }, `${n} output${n === 1 ? '' : 's'} selected`, h('button', { class: 'link', onclick: () => { activate(2); drawUtxos(); } }, 'Change')));
+  setStep(2, outputsSummary());
   activate(3);
   const dest = h('input', { type: 'text', value: state.destination, placeholder: `${state.cfg.addressPrefix}1…`, autocomplete: 'off', spellcheck: 'false' });
   const ref = h('input', { type: 'text', value: state.referrer, placeholder: 'optional', autocomplete: 'off', spellcheck: 'false' });
+  // Most users have no referrer, so the field stays behind a link unless one is already known.
+  const refSlot = h('div', { class: 'optional' });
+  const showRef = () => refSlot.replaceChildren(h('label', { class: 'field' }, 'Referrer (optional)', ref));
+  if (openedWithReferrer || state.referrer) showRef();
+  else refSlot.append(h('button', { class: 'link', onclick: () => { showRef(); ref.focus(); } }, 'Add a referrer'));
   const status = h('div');
   const go = () => {
     const d = checkQbtcAddress(dest.value, state.cfg.addressPrefix);
@@ -474,8 +500,8 @@ function renderStep3() {
     3,
     h('label', { class: 'field' }, 'qbtc address to receive the QBTC', dest),
     dev && h('button', { class: 'small', onclick: () => { dest.value = dev!.sampleQbtcAddress(state.cfg.addressPrefix); } }, 'Dev mode: fill a random address'),
-    h('p', { class: 'muted' }, 'Create one in a qbtc wallet (for example Vultisig, or “qbtcd keys add”). It must be a post-quantum ML-DSA account, and you do not need any funds in it.'),
-    h('label', { class: 'field' }, 'Referrer (optional)', ref),
+    more('Create the address in a qbtc wallet (for example Vultisig, or “qbtcd keys add”). It must be a post-quantum ML-DSA account, and it needs no funds.'),
+    refSlot,
     status,
     h('button', { class: 'primary', onclick: go }, 'Continue'),
   );
@@ -563,7 +589,7 @@ function renderStep4() {
 
   setStep(
     4,
-    h('p', {}, 'Sign this exact message with ', h('code', {}, state.btc!.address), '. Signing does not move your bitcoin and costs nothing.'),
+    h('p', {}, 'Sign this exact message with ', h('code', {}, state.btc!.address), '.'),
     h('div', { class: 'message' }, messageCode, copyBtn),
     signBtn && h('div', { class: 'actions left' }, signBtn),
     h('details', { open: !state.wallet },
@@ -596,8 +622,8 @@ function renderStep5() {
   setStep(
     5,
     outcome && note('warn', 'Dev mode: a fake output is selected, so nothing is sent to the proof-service. ', h('label', {}, 'Simulate: ', outcome)),
-    h('p', {}, `The proof-service turns your signature into a zero-knowledge proof (this takes about 20–60 seconds), then submits the claim. No fee is charged.`),
-    h('p', { class: 'muted' }, 'The proof-service sees your Bitcoin public key, but the chain never does. To keep it fully private, run zkprover yourself.'),
+    h('p', {}, 'Making the proof takes about 20–60 seconds. No fee is charged.'),
+    more('The proof-service turns your signature into a zero-knowledge proof and submits the claim. It sees your Bitcoin public key, but the chain never does. To keep the key private, run zkprover yourself.'),
     h('div', { class: 'actions left' }, claimBtn),
     log,
   );

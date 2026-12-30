@@ -47,18 +47,30 @@ footer { padding-bottom: 40px; }
 
 .step { background: var(--card); border: 1px solid var(--border); border-radius: 12px; margin: 16px 0; padding: 16px 20px; }
 .step h2 { margin: 0; font-size: 17px; display: flex; align-items: center; gap: 10px; }
-.step .badge { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--border); font-size: 14px; }
+.step .badge { flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--border); font-size: 14px; }
 .step.active .badge { background: var(--accent); color: var(--accent-text); }
 .step.done .badge { background: var(--ok); color: var(--card); }
-.step.todo { opacity: 0.55; }
-.step.todo .body:empty, .step .body:empty { display: none; }
+.step .body:empty { display: none; }
 .step .body { margin-top: 14px; }
+.step .count { margin-left: auto; font-size: 13px; font-weight: 400; color: var(--muted); white-space: nowrap; }
+/* Only the current step is shown in full. Steps still to come are hidden, and
+   a finished step is one line: its number, its name and a summary. */
+.step.todo { display: none; }
+.step.done { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 8px 0; padding: 10px 20px; }
+.step.done h2 { font-size: 14px; font-weight: 500; color: var(--muted); }
+.step.done .badge { width: 22px; height: 22px; font-size: 12px; }
+.step.done .count { display: none; }
+.step.done .body { flex: 1 1 280px; min-width: 0; margin-top: 0; }
+.step.done .summary { gap: 0 10px; }
 
 button, .wallet { font: inherit; cursor: pointer; border: 1px solid var(--border); background: var(--card); color: var(--text); border-radius: 8px; padding: 8px 14px; }
 button:disabled { cursor: not-allowed; opacity: 0.5; }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
 button.small { padding: 2px 10px; font-size: 13px; }
 button.link { border: none; background: none; color: var(--accent); padding: 0 4px; }
+.optional { margin-bottom: 10px; }
+.optional button.link { padding: 0; }
+.optional .field { margin-bottom: 0; }
 
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 14px; }
 .tab { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 8px 12px; }
@@ -106,6 +118,9 @@ table.utxos { width: 100%; border-collapse: collapse; font-size: 14px; }
 .message code { flex: 1; }
 details { margin: 10px 0; }
 summary { cursor: pointer; font-weight: 500; }
+details.more { font-size: 14px; color: var(--muted); }
+details.more summary { font-weight: 400; }
+details.more p { margin: 6px 0 0; }
 .guides details { margin: 4px 0 4px 12px; }
 .guides ol { margin: 6px 0; padding-left: 22px; }
 .progress .note { margin: 6px 0; }
