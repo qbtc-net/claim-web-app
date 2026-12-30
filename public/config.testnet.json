@@ -1,0 +1,10 @@
+{
+  "proofServiceUrl": "https://proof-service.qbtc.net/testnet",
+  "lcdUrl": "https://rest.qbtc.net/testnet",
+  "btcApiUrl": "https://mempool.space/api",
+  "chainId": "qbtc",
+  "addressPrefix": "qbtc",
+  "txExplorerUrl": "",
+  "trezorManifestEmail": "",
+  "broadcastWithProve": true
+}

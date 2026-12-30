@@ -16,10 +16,11 @@ whatever wallet holds their coins. The chain and the proof-service live in
    `qbtc-claim-v1|<chain-id>|<btc address>|<destination>[|<referrer>]`. The
    page recovers the key from the signature and checks it against the address
    before anything is sent.
-5. **Claim**: `POST /prove` on the proof-service, then `POST /broadcast`. The
-   service's own key submits the claim, so the user pays no fee and needs no
-   qbtc balance. If broadcasting fails, the user can download the claim JSON
-   and submit it later.
+5. **Claim**: `POST /prove` on the proof-service, which also submits the
+   claim (`"broadcast": true`). The service's own key submits it, so the user
+   pays no fee and needs no qbtc balance. With `broadcastWithProve` off, the
+   page calls `POST /prove` and then `POST /broadcast`; if broadcasting
+   fails, the user can download the claim JSON and submit it later.
 
 ## Wallets
 
@@ -42,7 +43,19 @@ HTTPS or from `localhost`. Deploy the page behind HTTPS.
 ## Configuration
 
 `public/config.json` is copied to `dist/config.json` and read at runtime, so
-a deployment can change it without rebuilding:
+a deployment can change it without rebuilding. The file in this repo points at
+qbtc mainnet, so a fresh clone or deploy works as it is:
+
+| Network | File | `lcdUrl` | `proofServiceUrl` | `chainId` |
+|---|---|---|---|---|
+| Mainnet | `config.json` | `https://rest.qbtc.net` | `https://proof-service.qbtc.net` | `qbtc-1` |
+| Testnet | `config.testnet.json` | `https://rest.qbtc.net/testnet` | `https://proof-service.qbtc.net/testnet` | `qbtc` |
+
+Both networks' endpoints allow any origin, so the browser calls them directly
+and no proxy is needed. To use testnet, build or run with
+`VITE_CLAIM_CONFIG=config.testnet.json`.
+
+The keys:
 
 | Key | Meaning |
 |---|---|
@@ -55,11 +68,24 @@ a deployment can change it without rebuilding:
 | `trezorManifestEmail` | Contact email Trezor Connect requires; Trezor is off while empty |
 | `broadcastWithProve` | `true` submits with `POST /prove {"broadcast": true}`, for proof-service builds without `/broadcast` |
 
-To keep a config per environment, save it as
-`public/config.<name>.local.json` (ignored by git) and build or run with
-`VITE_CLAIM_CONFIG=config.<name>.local.json`.
+The public proof-service has no `/broadcast` endpoint, so both shipped configs
+set `broadcastWithProve` to `true`.
 
-The page calls both back ends from the browser, so both must allow its origin:
+To keep a config of your own, for a local node for example, save it as
+`public/config.<name>.local.json` (ignored by git) and build or run with
+`VITE_CLAIM_CONFIG=config.<name>.local.json`:
+
+```json
+{
+  "proofServiceUrl": "http://localhost:8090",
+  "lcdUrl": "http://localhost:1317",
+  "chainId": "",
+  "broadcastWithProve": true
+}
+```
+
+Keys left out keep their defaults. The page calls both back ends from the
+browser, so your own services must allow its origin:
 
 - proof-service: `"cors_allowed_origins": ["https://<claim page origin>"]`, or
   serve it through a proxy (below);
