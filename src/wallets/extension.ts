@@ -1,6 +1,7 @@
 // Browser-extension wallets that sign BIP-137 ("ECDSA") messages.
 // Each talks to the provider object the extension injects into the page.
 import type { SigningWallet } from './types';
+import { connectVultisig, vultisigInstalled } from './vultisig';
 
 interface UnisatProvider {
   requestAccounts(): Promise<string[]>;
@@ -30,7 +31,7 @@ declare global {
 }
 
 export interface ExtensionInfo {
-  id: 'unisat' | 'okx' | 'xverse';
+  id: 'unisat' | 'okx' | 'xverse' | 'vultisig';
   name: string;
   installUrl: string;
   installed: () => boolean;
@@ -105,5 +106,13 @@ export const extensions: ExtensionInfo[] = [
       };
     },
     note: 'Xverse’s default payment address starts with 3 and cannot claim. Switch it to Native SegWit in Xverse settings.',
+  },
+  {
+    id: 'vultisig',
+    name: 'Vultisig',
+    installUrl: 'https://vultisig.com/downloads',
+    installed: vultisigInstalled,
+    connect: connectVultisig,
+    note: 'Can also fill in your qbtc address.',
   },
 ];
