@@ -92,6 +92,9 @@ const state = {
   busy: false,
 };
 
+/** True when the page was opened with ?ref=. Step 3 then shows the referrer field from the start. */
+const openedWithReferrer = state.referrer !== '';
+
 const key = (u: { txid: string; vout: number }) => `${u.txid}:${u.vout}`;
 const step = (n: number) => $(`step${n}`);
 
@@ -451,6 +454,11 @@ function renderStep3() {
   activate(3);
   const dest = h('input', { type: 'text', value: state.destination, placeholder: `${state.cfg.addressPrefix}1…`, autocomplete: 'off', spellcheck: 'false' });
   const ref = h('input', { type: 'text', value: state.referrer, placeholder: 'optional', autocomplete: 'off', spellcheck: 'false' });
+  // Most users have no referrer, so the field stays behind a link unless one is already known.
+  const refSlot = h('div', { class: 'optional' });
+  const showRef = () => refSlot.replaceChildren(h('label', { class: 'field' }, 'Referrer (optional)', ref));
+  if (openedWithReferrer || state.referrer) showRef();
+  else refSlot.append(h('button', { class: 'link', onclick: () => { showRef(); ref.focus(); } }, 'Add a referrer'));
   const status = h('div');
   const go = () => {
     const d = checkQbtcAddress(dest.value, state.cfg.addressPrefix);
@@ -473,7 +481,7 @@ function renderStep3() {
     h('label', { class: 'field' }, 'qbtc address to receive the QBTC', dest),
     dev && h('button', { class: 'small', onclick: () => { dest.value = dev!.sampleQbtcAddress(state.cfg.addressPrefix); } }, 'Dev mode: fill a random address'),
     h('p', { class: 'muted' }, 'Create one in a qbtc wallet (for example Vultisig, or “qbtcd keys add”). It must be a post-quantum ML-DSA account, and you do not need any funds in it.'),
-    h('label', { class: 'field' }, 'Referrer (optional)', ref),
+    refSlot,
     status,
     h('button', { class: 'primary', onclick: go }, 'Continue'),
   );
