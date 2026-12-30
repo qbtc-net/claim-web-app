@@ -95,10 +95,27 @@ export async function btcAddressBalance(cfg: Config, address: string): Promise<{
 // ---------------------------------------------------------------------------
 // qbtc REST
 
-export async function fetchChainId(cfg: Config): Promise<string> {
-  if (cfg.chainId) return cfg.chainId;
-  const info = await request<{ default_node_info: { network: string } }>(`${cfg.lcdUrl}/cosmos/base/tendermint/v1beta1/node_info`);
-  return info.default_node_info.network;
+export interface ChainId {
+  chainId: string;
+  /** 'config': pinned in config.json and confirmed by the node. 'node': taken from the node. */
+  source: 'config' | 'node';
+}
+
+/**
+ * The chain ID that goes into the claim message. The node is always asked for
+ * its network: a chain ID pinned in config.json must match it, so a wrong
+ * lcdUrl cannot make the user sign a claim for another chain.
+ */
+export async function fetchChainId(cfg: Config): Promise<ChainId> {
+  const info = await request<{ default_node_info?: { network?: string } }>(`${cfg.lcdUrl}/cosmos/base/tendermint/v1beta1/node_info`);
+  const reported = info?.default_node_info?.network ?? '';
+  const node = new URL(cfg.lcdUrl, globalThis.location?.href).host;
+  if (!reported) throw new Error(`the node at ${node} did not report its network`);
+  if (!cfg.chainId) return { chainId: reported, source: 'node' };
+  if (reported !== cfg.chainId) {
+    throw new Error(`the node at ${node} is on network "${reported}", but chainId is set to "${cfg.chainId}"`);
+  }
+  return { chainId: cfg.chainId, source: 'config' };
 }
 
 async function param(cfg: Config, key: string): Promise<number> {

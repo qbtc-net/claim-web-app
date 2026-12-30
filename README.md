@@ -62,7 +62,7 @@ The keys:
 | `proofServiceUrl` | proof-service base URL, or a path such as `/proof-service` behind a proxy |
 | `lcdUrl` | qbtc REST (LCD) base URL |
 | `btcApiUrl` | Esplora-compatible API, such as `https://mempool.space/api` or a self-hosted Esplora |
-| `chainId` | Chain ID for the claim message; empty reads it from the LCD node info |
+| `chainId` | Chain ID for the claim message. The page stops if the LCD node reports another network. Empty takes it from the node, which the page then says next to the network name; use that only for local development |
 | `addressPrefix` | bech32 prefix of qbtc addresses (`qbtc`) |
 | `txExplorerUrl` | Optional link for the tx hash, with `{hash}` as placeholder |
 | `trezorManifestEmail` | Contact email Trezor Connect requires; Trezor is off while empty |
