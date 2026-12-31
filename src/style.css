@@ -77,22 +77,50 @@ footer { margin-top: 32px; padding-bottom: 48px; }
 .referral-by { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
 .referral-by code { color: var(--text); }
 .referral-notice p { margin: 4px 0 0; }
-.referral-result { background: var(--field); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin: 16px 0; }
+.referral-result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'heading qr' 'controls qr' 'reward reward';
+  align-items: start;
+  gap: 16px 24px;
+  background: var(--field);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 20px;
+  margin: 16px 0;
+}
 .referral-entry .referral-result { margin-bottom: 0; background: var(--card); }
+.referral-result.no-qr { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'heading' 'controls' 'reward'; }
+.referral-share-heading { grid-area: heading; }
+.referral-result-title { display: block; font-size: 20px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.3; }
+.referral-share-heading p, .referral-share-controls p { margin: 6px 0 0; }
+.referral-qr { grid-area: qr; margin: 0; align-self: center; text-align: center; }
+.referral-qr img { display: block; width: 184px; height: auto; max-width: 100%; margin: 0 auto; border-radius: 10px; background: white; image-rendering: pixelated; }
+.referral-qr figcaption { margin-top: 8px; }
+.referral-share-controls { grid-area: controls; min-width: 0; }
+.referral-share-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.referral-share-actions button, .referral-download { flex: 1 1 130px; min-height: 44px; font-size: 14px; }
+.referral-download { display: inline-flex; align-items: center; justify-content: center; background: var(--raised); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; text-align: center; text-decoration: none; font-weight: 600; transition: background-color 300ms var(--ease), border-color 300ms var(--ease); }
+.referral-download:hover { background: var(--hover); border-color: var(--field-border); }
 .referral-link-label { display: block; margin-bottom: 8px; font-weight: 600; }
 .referral-link-row { display: flex; align-items: flex-start; gap: 8px; }
-.referral-link-row input[type='text'], .referral-link-row textarea { flex: 1; min-width: 0; font-family: var(--mono); font-size: 13px; }
+.referral-link-row input[type='text'] { flex: 1; min-width: 0; font-family: var(--mono); font-size: 13px; }
 .referral-link-row button { flex: none; min-height: 44px; white-space: nowrap; }
 .referral-link-row input { min-height: 44px; }
-.referral-link-value { resize: none; overflow-wrap: anywhere; }
+.referral-link-value { display: block; resize: none; overflow-wrap: anywhere; }
 .referral-copy-status:not(:empty), .referral-field-error:not(:empty) { margin-top: 8px; }
-.referral-copy { border-color: var(--accent-border); color: var(--accent); }
 .referral-copy-status { color: var(--muted); }
 .referral-copy-status.copied { color: var(--ok); }
 .referral-field-error { color: var(--bad); }
 .referral-link-row input[aria-invalid='true'] { border-color: var(--bad-border); }
-.referral-result .referral-reward { margin: 10px 0 0; }
+.referral-result .referral-reward { grid-area: reward; margin: 0; border-top: 1px solid var(--border); padding-top: 14px; }
 .referrer-hint { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 6px 0 0; }
+
+@media (min-width: 960px) {
+  .referral-entry .referral-form.has-result { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); align-items: start; gap: 24px; max-width: none; }
+  .referral-form.has-result .referral-link-row { flex-direction: column; align-items: stretch; }
+  .referral-form.has-result .referral-result { margin: 0; }
+}
 
 .step { background: var(--card); border: 1px solid var(--border); border-radius: 16px; margin: 16px 0; padding: 20px 24px; }
 .step h2 { margin: 0; font-size: 18px; letter-spacing: -0.01em; display: flex; align-items: center; gap: 12px; }
@@ -193,7 +221,7 @@ details.more p { margin: 6px 0 0; }
   .step.done { padding: 10px 16px; }
   .referral-entry summary, .referral-entry-body, .referral-notice { padding: 14px 16px; }
   .referral-link-row { flex-direction: column; align-items: stretch; }
-  .referral-link-row textarea { flex: auto; min-height: 84px; }
+  .referral-result { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'heading' 'qr' 'controls' 'reward'; padding: 16px; gap: 16px; }
   .utxos th:nth-child(3), .utxos td:nth-child(3) { display: none; }
   /* A long status wraps inside its pill, so the table stays as wide as the card. */
   .utxos th, .utxos td { padding: 8px 6px; }

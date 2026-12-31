@@ -28,8 +28,10 @@ whatever wallet holds their coins. The chain and the proof-service live in
 
 After a claim is submitted, the page offers a referral link for the receiving
 address. Anyone can also use "Get a referral link" to generate one without a
-claim. Shared links contain only `?ref=<qbtc address>`; the reward rate and
-pool balance are read from the network.
+claim. Both entry points also display a downloadable QR code for the same
+link, generated locally in the browser. Shared links contain only
+`?ref=<qbtc address>`; the reward rate and pool balance are read from the
+network.
 
 ## Wallets
 

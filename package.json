@@ -19,7 +19,8 @@
     "@noble/curves": "^2.5.1",
     "@noble/hashes": "^2.5.1",
     "@scure/base": "^2.5.1",
-    "@trezor/connect-web": "^10.0.1"
+    "@trezor/connect-web": "^10.0.1",
+    "qrcode-generator": "^2.0.4"
   },
   "devDependencies": {
     "typescript": "^5.9.3",

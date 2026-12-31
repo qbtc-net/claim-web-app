@@ -29,7 +29,7 @@ import {
 } from './claim';
 import { type Config, loadConfig } from './config';
 import type { MockOutcome } from './dev';
-import { referralLink, referralRewardText } from './referral';
+import { referralLink, referralQrPng, referralRewardText } from './referral';
 import { extensions } from './wallets/extension';
 import { type ScriptKind, scriptKinds } from './wallets/hardware';
 import type { SigningWallet } from './wallets/types';
@@ -154,9 +154,15 @@ function renderReferralNotice() {
 
 function referralLinkPanel(address: string, id: string): Node {
   const url = referralLink(location.href, address);
-  const value = h('textarea', { id, class: 'referral-link-value', rows: 2, readonly: true, spellcheck: 'false', value: url });
+  let qr: string | undefined;
+  try {
+    qr = referralQrPng(url);
+  } catch {
+    // A link can still be shared when it is too long to encode or the browser cannot render a QR image.
+  }
+  const value = h('textarea', { id, class: 'referral-link-value', rows: 3, readonly: true, spellcheck: 'false', value: url });
   const status = h('div', { class: 'referral-copy-status small', role: 'status' });
-  const copy = h('button', { type: 'button', class: 'referral-copy', onclick: async () => {
+  const copy = h('button', { type: 'button', class: 'primary', onclick: async () => {
     try {
       await navigator.clipboard.writeText(url);
       status.classList.add('copied');
@@ -169,10 +175,24 @@ function referralLinkPanel(address: string, id: string): Node {
     }
   } }, 'Copy link');
 
-  return h('div', { class: 'referral-result' },
-    h('label', { for: id, class: 'referral-link-label' }, 'Your referral link'),
-    h('div', { class: 'referral-link-row' }, value, copy),
-    status,
+  return h('div', { class: qr ? 'referral-result' : 'referral-result no-qr', role: 'region', 'aria-labelledby': `${id}-title` },
+    h('div', { class: 'referral-share-heading' },
+      h('label', { id: `${id}-title`, for: id, class: 'referral-result-title' }, 'Your referral link'),
+      h('p', { class: 'muted small' }, 'Anyone who opens your link will have your QBTC address prefilled as their referrer.'),
+    ),
+    qr && h('figure', { class: 'referral-qr' },
+      h('img', { src: qr, alt: 'QR code for your referral link', width: 184, height: 184 }),
+      h('figcaption', { class: 'muted small' }, 'Scan to open the link'),
+    ),
+    h('div', { class: 'referral-share-controls' },
+      value,
+      h('div', { class: 'referral-share-actions' },
+        copy,
+        qr && h('a', { class: 'referral-download', href: qr, download: 'qbtc-referral-qr.png', 'aria-label': 'Download QR code' }, 'Download QR'),
+      ),
+      status,
+      !qr && h('p', { class: 'muted small' }, 'QR code unavailable. You can still copy and share the link.'),
+    ),
     h('p', { class: 'referral-reward muted small', role: 'status' }, referralReward),
   );
 }
@@ -183,14 +203,14 @@ function renderReferralEntry() {
     'aria-describedby': 'referral-address-error',
   });
   const error = h('div', { id: 'referral-address-error', class: 'referral-field-error small', role: 'alert' });
-  const result = h('div');
+  const result = h('div', { class: 'referral-form-result' });
   const clear = () => {
     address.removeAttribute('aria-invalid');
     error.textContent = '';
     result.replaceChildren();
   };
   address.addEventListener('input', clear);
-  const form = h('form', { onsubmit: (e: Event) => {
+  const form = h('form', { class: 'referral-form', onsubmit: (e: Event) => {
     e.preventDefault();
     clear();
     const r = checkQbtcAddress(address.value, state.cfg.addressPrefix);
@@ -202,11 +222,14 @@ function renderReferralEntry() {
     }
     address.value = r.address;
     result.append(referralLinkPanel(r.address, 'standalone-referral-link'));
+    form.classList.add('has-result');
     result.querySelector('button')?.focus();
   } },
-    h('label', { for: 'referral-address', class: 'referral-link-label' }, 'Your QBTC receiving address'),
-    h('div', { class: 'referral-link-row' }, address, h('button', { type: 'submit' }, 'Generate link')),
-    error,
+    h('div', { class: 'referral-form-fields' },
+      h('label', { for: 'referral-address', class: 'referral-link-label' }, 'Your QBTC receiving address'),
+      h('div', { class: 'referral-link-row' }, address, h('button', { type: 'submit' }, 'Generate link')),
+      error,
+    ),
     result,
   );
 
