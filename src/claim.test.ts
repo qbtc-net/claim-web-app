@@ -1,4 +1,4 @@
-import { hex } from '@scure/base';
+import { bech32, hex } from '@scure/base';
 import { describe, expect, it } from 'vitest';
 import type { UtxoStatus } from './api';
 import {
@@ -92,6 +92,10 @@ describe('checkQbtcAddress', () => {
     expect(checkQbtcAddress(DEST, 'qtbtc').ok).toBe(false);
     expect(checkQbtcAddress('Qbtc1w938gcedvdkxz6td94mk2c3dv3jhxaqplu3uw3', 'qbtc').ok).toBe(false);
     expect(checkQbtcAddress(REFERRER, 'qbtc').ok).toBe(true);
+  });
+  it('rejects a valid checksum with invalid bech32 padding', () => {
+    const malformed = bech32.encode('qbtc', [...bech32.toWords(new Uint8Array(20)), 1]);
+    expect(checkQbtcAddress(malformed, 'qbtc').ok).toBe(false);
   });
 });
 

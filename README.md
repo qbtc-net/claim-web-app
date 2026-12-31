@@ -14,7 +14,8 @@ whatever wallet holds their coins. The chain and the proof-service live in
    shown only when there is something to choose or to read first.
 3. **Destination**: the qbtc address that receives the QBTC, and an optional
    referrer. The referrer field is behind an "Add a referrer" link, unless the
-   page was opened with `?ref=<qbtc address>`, which fills it in.
+   page was opened with `?ref=<qbtc address>`, which fills it in and shows the
+   referring address at the top of the page.
 4. **Signature**: the user signs the claim message
    `qbtc-claim-v1|<chain-id>|<btc address>|<destination>[|<referrer>]`. The
    page recovers the key from the signature and checks it against the address
@@ -24,6 +25,11 @@ whatever wallet holds their coins. The chain and the proof-service live in
    pays no fee and needs no qbtc balance. With `broadcastWithProve` off, the
    page calls `POST /prove` and then `POST /broadcast`; if broadcasting
    fails, the user can download the claim JSON and submit it later.
+
+After a claim is submitted, the page offers a referral link for the receiving
+address. Anyone can also use "Get a referral link" to generate one without a
+claim. Shared links contain only `?ref=<qbtc address>`; the reward rate and
+pool balance are read from the network.
 
 ## Wallets
 

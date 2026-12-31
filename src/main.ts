@@ -11,6 +11,7 @@ import {
   checkUtxo,
   fetchChainId,
   fetchClaimContext,
+  fetchReferralPool,
   listBtcUtxos,
   mapLimit,
   prove,
@@ -28,6 +29,7 @@ import {
 } from './claim';
 import { type Config, loadConfig } from './config';
 import type { MockOutcome } from './dev';
+import { referralLink, referralRewardText } from './referral';
 import { extensions } from './wallets/extension';
 import { type ScriptKind, scriptKinds } from './wallets/hardware';
 import type { SigningWallet } from './wallets/types';
@@ -109,21 +111,119 @@ function setStep(n: number, ...content: Child[]) {
   body.replaceChildren(...content.filter((c): c is Node | string => !!c));
 }
 
-function activate(n: number) {
+function activate(n: number, scroll = true) {
   for (let i = 1; i <= 5; i++) {
     step(i).classList.toggle('active', i === n);
     step(i).classList.toggle('done', i < n);
     step(i).classList.toggle('todo', i > n);
     if (i > n) setStep(i);
   }
-  step(n).scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (scroll) step(n).scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// ---------------------------------------------------------------------------
+// Referrals
+
+let referralReward = 'Checking referral rewards…';
+
+async function loadReferralReward() {
+  try {
+    referralReward = referralRewardText(await fetchReferralPool(state.cfg));
+  } catch {
+    referralReward = referralRewardText();
+  }
+  for (const line of document.querySelectorAll('.referral-reward')) line.textContent = referralReward;
+}
+
+function renderReferralNotice() {
+  const slot = $('referral-notice');
+  slot.replaceChildren();
+  if (!openedWithReferrer || !state.referrer) return;
+
+  const r = checkQbtcAddress(state.referrer, state.cfg.addressPrefix);
+  if (!r.ok) {
+    slot.append(note('warn', 'This referral link contains an invalid QBTC address. You can correct or remove it in step 3.'));
+    return;
+  }
+  state.referrer = r.address;
+  slot.append(h('div', { class: 'referral-notice' },
+    h('div', { class: 'referral-by' }, h('strong', {}, 'Referred by'), h('code', {}, r.address)),
+    h('p', { class: 'muted small' }, 'This address will be included in your claim message. You can change or remove it before signing.'),
+  ));
+}
+
+function referralLinkPanel(address: string, id: string): Node {
+  const url = referralLink(location.href, address);
+  const value = h('textarea', { id, class: 'referral-link-value', rows: 2, readonly: true, spellcheck: 'false', value: url });
+  const status = h('div', { class: 'referral-copy-status small', role: 'status' });
+  const copy = h('button', { type: 'button', class: 'referral-copy', onclick: async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      status.classList.add('copied');
+      status.textContent = 'Referral link copied.';
+    } catch {
+      value.focus();
+      value.select();
+      status.classList.remove('copied');
+      status.textContent = 'Link selected. Copy it using your browser or keyboard.';
+    }
+  } }, 'Copy link');
+
+  return h('div', { class: 'referral-result' },
+    h('label', { for: id, class: 'referral-link-label' }, 'Your referral link'),
+    h('div', { class: 'referral-link-row' }, value, copy),
+    status,
+    h('p', { class: 'referral-reward muted small', role: 'status' }, referralReward),
+  );
+}
+
+function renderReferralEntry() {
+  const address = h('input', {
+    id: 'referral-address', type: 'text', placeholder: `${state.cfg.addressPrefix}1…`, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false',
+    'aria-describedby': 'referral-address-error',
+  });
+  const error = h('div', { id: 'referral-address-error', class: 'referral-field-error small', role: 'alert' });
+  const result = h('div');
+  const clear = () => {
+    address.removeAttribute('aria-invalid');
+    error.textContent = '';
+    result.replaceChildren();
+  };
+  address.addEventListener('input', clear);
+  const form = h('form', { onsubmit: (e: Event) => {
+    e.preventDefault();
+    clear();
+    const r = checkQbtcAddress(address.value, state.cfg.addressPrefix);
+    if (!r.ok) {
+      address.setAttribute('aria-invalid', 'true');
+      error.textContent = r.reason;
+      address.focus();
+      return;
+    }
+    address.value = r.address;
+    result.append(referralLinkPanel(r.address, 'standalone-referral-link'));
+    result.querySelector('button')?.focus();
+  } },
+    h('label', { for: 'referral-address', class: 'referral-link-label' }, 'Your QBTC receiving address'),
+    h('div', { class: 'referral-link-row' }, address, h('button', { type: 'submit' }, 'Generate link')),
+    error,
+    result,
+  );
+
+  $('referral-entry').replaceChildren(h('details', { class: 'referral-entry' },
+    h('summary', {},
+      h('span', {}, h('strong', {}, 'Get a referral link'), h('span', { class: 'muted small' }, 'Share QBTC with others, even if you have nothing to claim.')),
+      h('span', { class: 'referral-chevron', 'aria-hidden': 'true' }),
+    ),
+    h('div', { class: 'referral-entry-body' }, form),
+  ));
 }
 
 // ---------------------------------------------------------------------------
 // Step 1: Bitcoin address
 
-function renderStep1() {
-  activate(1);
+function renderStep1(scroll = true) {
+  activate(1, scroll);
   const tabs = h(
     'div',
     { class: 'tabs', role: 'tablist' },
@@ -473,12 +573,23 @@ function renderStep3() {
   setStep(2, outputsSummary());
   activate(3);
   const dest = h('input', { type: 'text', value: state.destination, placeholder: `${state.cfg.addressPrefix}1…`, autocomplete: 'off', spellcheck: 'false' });
-  const ref = h('input', { type: 'text', value: state.referrer, placeholder: 'optional', autocomplete: 'off', spellcheck: 'false' });
+  const ref = h('input', { type: 'text', value: state.referrer, placeholder: 'optional', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'aria-describedby': 'referrer-hint' });
   // Most users have no referrer, so the field stays behind a link unless one is already known.
   const refSlot = h('div', { class: 'optional' });
-  const showRef = () => refSlot.replaceChildren(h('label', { class: 'field' }, 'Referrer (optional)', ref));
-  if (openedWithReferrer || state.referrer) showRef();
-  else refSlot.append(h('button', { class: 'link', onclick: () => { showRef(); ref.focus(); } }, 'Add a referrer'));
+  const addRef = h('button', { class: 'link', onclick: () => { showRef(); ref.focus(); } }, 'Add a referrer');
+  const showRef = () => refSlot.replaceChildren(
+    h('label', { class: 'field' }, 'Referrer (optional)', ref),
+    h('div', { class: 'referrer-hint' },
+      h('span', { id: 'referrer-hint', class: 'meta' }, 'Included in the message you sign.'),
+      h('button', { class: 'link small', onclick: () => {
+        ref.value = '';
+        refSlot.replaceChildren(addRef);
+        addRef.focus();
+      } }, 'Remove referrer'),
+    ),
+  );
+  if (state.referrer) showRef();
+  else refSlot.append(addRef);
   const status = h('div');
   const go = () => {
     const d = checkQbtcAddress(dest.value, state.cfg.addressPrefix);
@@ -492,6 +603,7 @@ function renderStep3() {
     }
     state.destination = d.address;
     state.referrer = referrer;
+    renderReferralNotice();
     state.signature = '';
     setStep(3, h('div', { class: 'summary' }, h('code', {}, d.address), referrer && h('span', { class: 'meta' }, `referred by ${referrer}`), h('button', { class: 'link', onclick: () => renderStep3() }, 'Change')));
     renderStep4();
@@ -613,6 +725,14 @@ function renderStep4() {
 function renderStep5() {
   activate(5);
   const utxos = state.rows.filter((r) => state.selected.has(key(r))).map((r) => ({ txid: r.txid, vout: r.vout }));
+  const request = {
+    signature: state.signature,
+    bitcoin_address: state.btc!.address,
+    utxos,
+    claimer_address: state.destination,
+    referrer_address: state.referrer || undefined,
+    chain_id: state.chainId,
+  };
   const log = h('div', { class: 'progress' });
   const claimBtn = h('button', { class: 'primary', onclick: () => void run() }, 'Generate proof and claim');
   // Dev mode: a fake output cannot be proved, so the proof-service is replaced by a mock.
@@ -639,7 +759,7 @@ function renderStep5() {
         // The service proves and submits in one call; nothing to keep for a retry.
         const proved = await proveWithRetry(true);
         if (!proved.txHash) throw new Error('The proof-service did not return a transaction hash.');
-        done({ tx_hash: proved.txHash, destination: state.destination, claimable_utxos: utxos });
+        done({ tx_hash: proved.txHash, destination: proved.claim.claimer, claimable_utxos: utxos });
         return;
       }
       if (!claim) claim = (await proveWithRetry(false)).claim;
@@ -664,24 +784,19 @@ function renderStep5() {
       for (let attempt = 0; ; attempt++) {
         try {
           const res = await service.prove(state.cfg, {
-            signature: state.signature,
-            bitcoin_address: state.btc!.address,
-            utxos,
-            claimer_address: state.destination,
-            referrer_address: state.referrer || undefined,
-            chain_id: state.chainId,
+            ...request,
             broadcast: submit || undefined,
           });
           line.className = 'note ok';
           line.textContent = `Proof generated in ${Math.round((Date.now() - started) / 1000)} s.`;
           return {
             claim: {
-              claimer: state.destination,
-              bitcoin_address: state.btc!.address,
+              claimer: request.claimer_address,
+              bitcoin_address: request.bitcoin_address,
               utxos,
               proof: res.proof,
               pub_key_hash_sha256: res.pub_key_hash_sha256,
-              referrer: state.referrer || undefined,
+              referrer: request.referrer_address,
             },
             txHash: res.tx_hash,
           };
@@ -702,8 +817,9 @@ function renderStep5() {
 
   function done(res: Pick<BroadcastResponse, 'tx_hash' | 'destination' | 'claimable_utxos'>) {
     const link = state.cfg.txExplorerUrl ? state.cfg.txExplorerUrl.replace('{hash}', res.tx_hash) : '';
-    claimBtn.remove();
-    log.append(
+    if (!log.isConnected) return;
+    setStep(5,
+      mocked && note('warn', 'Dev mode: this claim was simulated. No transaction was sent.'),
       note('ok',
         h('strong', {}, 'Claim submitted. '),
         `${res.claimable_utxos.length} output${res.claimable_utxos.length === 1 ? '' : 's'} will be credited to `,
@@ -711,6 +827,7 @@ function renderStep5() {
         ' once the transaction is included in a block (a few seconds).',
       ),
       h('p', {}, 'Transaction: ', link ? h('a', { href: link, target: '_blank', rel: 'noopener' }, res.tx_hash) : h('code', {}, res.tx_hash)),
+      referralLinkPanel(res.destination, 'claim-referral-link'),
       h('button', { onclick: () => location.reload() }, 'Claim another address'),
     );
   }
@@ -757,7 +874,10 @@ async function main() {
     const node = new URL(state.cfg.lcdUrl, location.href).host;
     $('chain').after(` (reported by the node at ${node}, not set in config.json)`);
   }
-  renderStep1();
+  renderReferralNotice();
+  renderReferralEntry();
+  void loadReferralReward();
+  renderStep1(false);
 }
 
 void main();
