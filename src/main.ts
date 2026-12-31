@@ -248,6 +248,7 @@ function hardwarePanel(): Node {
     {},
     h('div', { class: 'row' }, h('label', {}, 'Address type ', kind), h('label', {}, 'Account # ', account)),
     h('div', { class: 'wallet-grid' }, ledgerBtn, trezorBtn),
+    !state.cfg.trezorManifestEmail && note('info', 'To use your Trezor, choose “Any other wallet” and enter your Bitcoin address. At the signing step, use Sign & verify in Trezor Suite and paste the signature here.'),
     status,
     more('The page reads the first 10 receive and 5 change addresses of the account. For Coldcard, Keystone, Passport, BitBox or another device, use “Any other wallet” and sign with the device’s companion app.'),
   );
