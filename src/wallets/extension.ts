@@ -1,8 +1,10 @@
 // Browser-extension wallets that sign BIP-137 ("ECDSA") messages.
 // Each talks to the provider object the extension injects into the page.
 import type { SigningWallet } from './types';
+import { bitgetInstalled, connectBitgetWallet } from './bitget';
 
 interface UnisatProvider {
+  isBitKeep?: boolean;
   requestAccounts(): Promise<string[]>;
   signMessage(message: string, type?: 'ecdsa' | 'bip322-simple'): Promise<string>;
 }
@@ -30,7 +32,7 @@ declare global {
 }
 
 export interface ExtensionInfo {
-  id: 'unisat' | 'okx' | 'xverse';
+  id: 'unisat' | 'okx' | 'xverse' | 'bitget';
   name: string;
   installUrl: string;
   installed: () => boolean;
@@ -53,7 +55,10 @@ export const extensions: ExtensionInfo[] = [
     id: 'unisat',
     name: 'UniSat',
     installUrl: 'https://unisat.io/download',
-    installed: () => !!window.unisat,
+    // Bitget replaces window.unisat with its own provider. That provider signs
+    // Bitcoin messages with the default Taproot key, so UniSat is offered only
+    // when the injected object is not Bitget.
+    installed: () => !!window.unisat && !window.unisat.isBitKeep,
     async connect() {
       const unisat = window.unisat!;
       const accounts = await unisat.requestAccounts();
@@ -105,5 +110,13 @@ export const extensions: ExtensionInfo[] = [
       };
     },
     note: 'Xverse’s default payment address starts with 3 and cannot claim. Switch it to Native SegWit in Xverse settings.',
+  },
+  {
+    id: 'bitget',
+    name: 'Bitget Wallet',
+    installUrl: 'https://web3.bitget.com/',
+    installed: bitgetInstalled,
+    connect: connectBitgetWallet,
+    note: 'Switch Bitget to a Native SegWit or Legacy address. Taproot cannot claim.',
   },
 ];
