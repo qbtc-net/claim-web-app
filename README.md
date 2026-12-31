@@ -32,6 +32,7 @@ whatever wallet holds their coins. The chain and the proof-service live in
 | UniSat | Extension, `signMessage(msg, 'ecdsa')` |
 | OKX Wallet | Extension, `okxwallet.bitcoin.signMessage(msg, 'ecdsa')` |
 | Xverse | Extension, `signMessage` with `protocol: 'ECDSA'`. Its default payment address (`3…`) cannot claim; the user must switch to Native SegWit |
+| Bitget Wallet | Extension, `window.bitkeep.unisat`. Reads the selected address and public key, then signs with that address type’s derivation path. The public `signMessage` call signs with the default Taproot key, so it is not used. Switch Bitget to Native SegWit or Legacy; Taproot cannot claim |
 | Ledger | WebHID (Chrome, Edge, Brave) with `@ledgerhq/hw-app-btc`; reads the first 10 receive and 5 change addresses |
 | Trezor | Trezor Connect popup; same address scan. Needs `trezorManifestEmail` |
 | Sparrow, Electrum, Trezor Suite, Coldcard, Bitcoin Core, custodians | Copy the message, sign elsewhere, paste the signature or the whole armored block |
