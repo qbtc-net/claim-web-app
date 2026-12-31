@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fetchChainId } from './api';
+import { fetchChainId, fetchReferralPool } from './api';
 import type { Config } from './config';
 
 const cfg = (chainId: string): Config => ({
@@ -51,5 +51,20 @@ describe('fetchChainId', () => {
   it('fails when the node cannot be asked, even with a pinned chain ID', async () => {
     nodeAnswers({ message: 'bad gateway' }, 502);
     await expect(fetchChainId(cfg('qbtc-1'))).rejects.toThrow('bad gateway');
+  });
+});
+
+describe('fetchReferralPool', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('reads the current network reward rate and pool balance', async () => {
+    const mock = nodeAnswers({ balance: '9007199254740993', referrer_reward_bps: '500' });
+    expect(await fetchReferralPool(cfg('qbtc-1'))).toEqual({ balance: 9007199254740993n, referrerRewardBps: 500 });
+    expect(mock.mock.calls[0][0]).toBe('https://rest.example/qbtc/v1/referral_pool');
+  });
+
+  it.each([{ balance: '0' }, { balance: '0', referrer_reward_bps: '10001' }, { balance: '-1', referrer_reward_bps: '500' }])('rejects invalid pool data: %j', async (body) => {
+    nodeAnswers(body);
+    await expect(fetchReferralPool(cfg('qbtc-1'))).rejects.toThrow('Invalid referral pool data.');
   });
 });

@@ -108,15 +108,16 @@ export function checkQbtcAddress(input: string, prefix: string): { ok: true; add
   }
   const address = raw.toLowerCase();
   let decoded: { prefix: string; words: number[] };
+  let len: number;
   try {
     decoded = bech32.decode(address as `${string}1${string}`, 120);
+    len = bech32.fromWords(decoded.words).length;
   } catch {
-    return { ok: false, reason: `This is not a valid ${prefix} address (bad checksum).` };
+    return { ok: false, reason: `This is not a valid ${prefix} address (bad checksum or encoding).` };
   }
   if (decoded.prefix !== prefix) {
     return { ok: false, reason: `A qbtc address starts with "${prefix}1".` };
   }
-  const len = bech32.fromWords(decoded.words).length;
   if (len !== 20 && len !== 32) return { ok: false, reason: 'This address has the wrong length.' };
   return { ok: true, address };
 }

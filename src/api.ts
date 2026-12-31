@@ -132,6 +132,22 @@ export async function fetchClaimContext(cfg: Config): Promise<ClaimContext> {
   return { lastProcessedBlock: Number(last.height ?? 0), minConfirmations, claimsDisabled: disabled > 0 };
 }
 
+export interface ReferralPool {
+  balance: bigint;
+  referrerRewardBps: number;
+}
+
+export async function fetchReferralPool(cfg: Config): Promise<ReferralPool> {
+  const r = await request<{ balance: string; referrer_reward_bps: string }>(`${cfg.lcdUrl}/qbtc/v1/referral_pool`);
+  if (!r || !/^\d+$/.test(r.balance) || !/^\d+$/.test(r.referrer_reward_bps)) throw new Error('Invalid referral pool data.');
+  const balance = BigInt(r.balance);
+  const referrerRewardBps = Number(r.referrer_reward_bps);
+  if (!Number.isInteger(referrerRewardBps) || referrerRewardBps > 10_000) {
+    throw new Error('Invalid referral pool data.');
+  }
+  return { balance, referrerRewardBps };
+}
+
 interface ChainUtxo {
   entitled_amount?: string;
   block_height?: string;
