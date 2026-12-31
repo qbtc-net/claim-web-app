@@ -33,7 +33,7 @@ whatever wallet holds their coins. The chain and the proof-service live in
 | OKX Wallet | Extension, `okxwallet.bitcoin.signMessage(msg, 'ecdsa')` |
 | Xverse | Extension, `signMessage` with `protocol: 'ECDSA'`. Its default payment address (`3…`) cannot claim; the user must switch to Native SegWit |
 | Ledger | WebHID (Chrome, Edge, Brave) with `@ledgerhq/hw-app-btc`; reads the first 10 receive and 5 change addresses |
-| Trezor | Trezor Connect popup; same address scan. Needs `trezorManifestEmail` |
+| Trezor | Trezor Connect via Trezor Suite or its web popup; same address scan |
 | Sparrow, Electrum, Trezor Suite, Coldcard, Bitcoin Core, custodians | Copy the message, sign elsewhere, paste the signature or the whole armored block |
 
 The chain accepts only BIP-137 ("legacy" / ECDSA) message signatures. Wallets
@@ -68,7 +68,7 @@ The keys:
 | `chainId` | Chain ID for the claim message. The page stops if the LCD node reports another network. Empty takes it from the node, which the page then says next to the network name; use that only for local development |
 | `addressPrefix` | bech32 prefix of qbtc addresses (`qbtc`) |
 | `txExplorerUrl` | Optional link for the tx hash, with `{hash}` as placeholder |
-| `trezorManifestEmail` | Contact email Trezor Connect requires; Trezor is off while empty |
+| `trezorManifestEmail` | Contact email Trezor Connect requires; both shipped configs use `dev@qbtc.net`. If empty, use “Any other wallet” and sign in Trezor Suite |
 | `broadcastWithProve` | `true` submits with `POST /prove {"broadcast": true}`, for proof-service builds without `/broadcast` |
 
 The public proof-service has no `/broadcast` endpoint, so both shipped configs

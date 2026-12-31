@@ -5,6 +5,6 @@
   "chainId": "qbtc-1",
   "addressPrefix": "qbtc",
   "txExplorerUrl": "",
-  "trezorManifestEmail": "",
+  "trezorManifestEmail": "dev@qbtc.net",
   "broadcastWithProve": true
 }
