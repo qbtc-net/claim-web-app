@@ -1,0 +1,3 @@
+[target.x86_64-unknown-linux-gnu]
+# arkworks' assembly multiplication needs mulx and adcx/adox.
+rustflags = ["-C", "target-feature=+bmi2,+adx"]
