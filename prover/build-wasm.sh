@@ -21,6 +21,8 @@ if [ "$("$WASM_BINDGEN" --version)" != "wasm-bindgen $WASM_BINDGEN_VERSION" ]; t
 fi
 # Fat LTO hands module-level assembly to an assembler without SIMD enabled.
 export CARGO_PROFILE_RELEASE_LTO=off
+# Only here: native tests need unwinding.
+export CARGO_PROFILE_RELEASE_PANIC=abort
 
 build() { # <directory> <target features> [cargo flags]
   local flags="-C target-feature=+atomics,+bulk-memory,$2"
