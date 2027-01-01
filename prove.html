@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Claim QBTC</title>
+    <meta name="description" content="Claim QBTC for the bitcoin you hold, with any Bitcoin wallet." />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#000000" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" href="/favicon.png" type="image/png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="/apple-icon.png" />
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="https://qbtc.net" target="_blank" rel="noopener"><img src="/qbtc-wordmark.svg" alt="QBTC" width="116" height="40" /></a>
+      <h1>Claim QBTC</h1>
+      <p class="lede">Last step: prove that the address is yours, without showing your signature or public key.</p>
+      <p class="label">Network: <span id="chain">…</span></p>
+    </header>
+    <main>
+      <div id="boot"><div class="note info">Loading…</div></div>
+      <div id="steps" hidden>
+        <section class="step done" id="step1"><h2><span class="badge">1</span> Your Bitcoin address</h2><div class="body"></div></section>
+        <section class="step done" id="step2"><h2><span class="badge">2</span> Outputs to claim</h2><div class="body"></div></section>
+        <section class="step done" id="step3"><h2><span class="badge">3</span> Where to send the QBTC</h2><div class="body"></div></section>
+        <section class="step done" id="step4"><h2><span class="badge">4</span> Sign the claim message</h2><div class="body"></div></section>
+        <section class="step active" id="step5"><h2><span class="badge">5</span> Claim <span class="count">Step 5 of 5</span></h2><div class="body"></div></section>
+      </div>
+    </main>
+    <footer class="muted small">
+      <p>Never enter a seed phrase or private key here: this page never asks for one.</p>
+      <details class="more"><summary>Privacy</summary><p>The Bitcoin explorer this page uses sees the address you look up. Your signature and Bitcoin public key stay in this browser, unless you choose the proof service in the last step: then that service sees them. The chain never does.</p></details>
+    </footer>
+    <script type="module" src="/src/prove.ts"></script>
+  </body>
+</html>

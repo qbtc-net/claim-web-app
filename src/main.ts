@@ -1,19 +1,14 @@
 import './style.css';
 import {
-  type BroadcastResponse,
   type BtcUtxo,
   type ClaimContext,
-  type ClaimMsg,
   type UtxoStatus,
-  ServiceError,
-  broadcast,
   btcAddressBalance,
   checkUtxo,
   fetchChainId,
   fetchClaimContext,
   listBtcUtxos,
   mapLimit,
-  prove,
 } from './api';
 import {
   MAX_UTXOS_PER_CLAIM,
@@ -27,43 +22,11 @@ import {
   formatBtc,
 } from './claim';
 import { type Config, loadConfig } from './config';
-import type { MockOutcome } from './dev';
+import { $, type Child, copyButton, errorText, h, more, note } from './dom';
+import { saveSession } from './session';
 import { extensions } from './wallets/extension';
 import { type ScriptKind, scriptKinds } from './wallets/hardware';
 import type { SigningWallet } from './wallets/types';
-
-// ---------------------------------------------------------------------------
-// DOM helper
-
-type Child = Node | string | false | null | undefined;
-type Attrs = Record<string, string | boolean | number | EventListener | undefined>;
-
-function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = {}, ...children: Child[]): HTMLElementTagNameMap[K] {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v === undefined || v === false) continue;
-    if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
-    else if (k === 'class') el.className = String(v);
-    else if (k === 'value') (el as HTMLInputElement).value = String(v);
-    else if (k === 'checked' || k === 'disabled') (el as HTMLInputElement)[k] = Boolean(v);
-    else el.setAttribute(k, v === true ? '' : String(v));
-  }
-  for (const c of children) if (c) el.append(c);
-  return el;
-}
-
-const $ = (id: string) => document.getElementById(id)!;
-
-function errorText(e: unknown): string {
-  if (e instanceof ServiceError) return [e.message, e.code && `(${e.code})`, e.details && `: ${e.details}`].filter(Boolean).join(' ');
-  if (e instanceof Error) return e.message;
-  return String(e);
-}
-
-const note = (kind: 'info' | 'warn' | 'error' | 'ok', ...children: Child[]) => h('div', { class: `note ${kind}` }, ...children);
-
-/** Detail a step can do without on screen, folded behind "Learn more". */
-const more = (...children: Child[]) => h('details', { class: 'more' }, h('summary', {}, 'Learn more'), h('p', {}, ...children));
 
 // ---------------------------------------------------------------------------
 // State
@@ -94,14 +57,14 @@ const state = {
   selected: new Set<string>(),
   destination: '',
   referrer: new URLSearchParams(location.search).get('ref') ?? '',
-  signature: '',
-  busy: false,
 };
 
 /** True when the page was opened with ?ref=. Step 3 then shows the referrer field from the start. */
 const openedWithReferrer = state.referrer !== '';
 
 const key = (u: { txid: string; vout: number }) => `${u.txid}:${u.vout}`;
+/** What rows give in QBTC, in sats. */
+const entitled = (rows: Row[]) => rows.reduce((n, r) => n + (r.status?.state === 'claimable' ? r.status.entitled : 0n), 0n);
 const step = (n: number) => $(`step${n}`);
 
 function setStep(n: number, ...content: Child[]) {
@@ -110,7 +73,7 @@ function setStep(n: number, ...content: Child[]) {
 }
 
 function activate(n: number) {
-  for (let i = 1; i <= 5; i++) {
+  for (let i = 1; i <= 4; i++) {
     step(i).classList.toggle('active', i === n);
     step(i).classList.toggle('done', i < n);
     step(i).classList.toggle('todo', i > n);
@@ -328,7 +291,6 @@ function addressPicker(list: SigningWallet['addresses']): Node {
 
 function chooseAddress(address: string, hash160: Uint8Array) {
   state.btc = { address, hash160 };
-  state.signature = '';
   setStep(
     1,
     h('div', { class: 'summary' },
@@ -402,7 +364,7 @@ function drawUtxos() {
   const rows = state.rows;
   const claimable = rows.filter((r) => r.status?.state === 'claimable');
   const selectedRows = rows.filter((r) => state.selected.has(key(r)));
-  const total = selectedRows.reduce((n, r) => n + (r.status?.state === 'claimable' ? r.status.entitled : 0n), 0n);
+  const total = entitled(selectedRows);
 
   const table = rows.length
     ? h(
@@ -459,7 +421,7 @@ function drawUtxos() {
 /** Step 2 as one line: what will be claimed, with a link to the table. */
 function outputsSummary(): Node {
   const chosen = state.rows.filter((r) => state.selected.has(key(r)));
-  const total = chosen.reduce((n, r) => n + (r.status?.state === 'claimable' ? r.status.entitled : 0n), 0n);
+  const total = entitled(chosen);
   const others = state.rows.length - chosen.length;
   return h('div', { class: 'summary' },
     `${chosen.length} output${chosen.length === 1 ? '' : 's'} · ${formatBtc(total)} QBTC`,
@@ -492,7 +454,6 @@ function renderStep3() {
     }
     state.destination = d.address;
     state.referrer = referrer;
-    state.signature = '';
     setStep(3, h('div', { class: 'summary' }, h('code', {}, d.address), referrer && h('span', { class: 'meta' }, `referred by ${referrer}`), h('button', { class: 'link', onclick: () => renderStep3() }, 'Change')));
     renderStep4();
   };
@@ -550,9 +511,8 @@ function renderStep4() {
     if (!sig) return status.replaceChildren(note('error', 'No signature found in what you pasted.'));
     const r = checkSignature(sig, message, state.btc!.hash160);
     if (!r.ok) return status.replaceChildren(note('error', r.reason));
-    state.signature = r.signature;
     setStep(4, h('div', { class: 'summary' }, '✓ Message signed', h('button', { class: 'link', onclick: () => renderStep4() }, 'Sign again')));
-    renderStep5();
+    openStep5(r.signature, status);
   };
 
   const signBtn =
@@ -570,27 +530,12 @@ function renderStep4() {
     }, `Sign with ${state.wallet.name}`);
 
   const messageCode = h('code', {}, message);
-  const copyBtn = h('button', {
-    class: 'small',
-    onclick: async () => {
-      try {
-        // navigator.clipboard exists only on HTTPS or localhost.
-        await navigator.clipboard.writeText(message);
-        copyBtn.textContent = 'Copied';
-      } catch {
-        window.getSelection()?.selectAllChildren(messageCode);
-        copyBtn.textContent = 'Selected: press Ctrl+C';
-      }
-      setTimeout(() => (copyBtn.textContent = 'Copy'), 2500);
-    },
-  }, 'Copy');
-
   const digestHex = Array.from(bitcoinSignedMessageDigest(message), (b) => b.toString(16).padStart(2, '0')).join('');
 
   setStep(
     4,
     h('p', {}, 'Sign this exact message with ', h('code', {}, state.btc!.address), '.'),
-    h('div', { class: 'message' }, messageCode, copyBtn),
+    h('div', { class: 'message' }, messageCode, copyButton(messageCode)),
     signBtn && h('div', { class: 'actions left' }, signBtn),
     h('details', { open: !state.wallet },
       h('summary', {}, state.wallet ? 'Or sign elsewhere and paste the signature' : 'How to sign in your wallet'),
@@ -608,121 +553,27 @@ function renderStep4() {
 }
 
 // ---------------------------------------------------------------------------
-// Step 5: prove and submit
+// Step 5 is another page, see session.ts
 
-function renderStep5() {
-  activate(5);
-  const utxos = state.rows.filter((r) => state.selected.has(key(r))).map((r) => ({ txid: r.txid, vout: r.vout }));
-  const log = h('div', { class: 'progress' });
-  const claimBtn = h('button', { class: 'primary', onclick: () => void run() }, 'Generate proof and claim');
-  // Dev mode: a fake output cannot be proved, so the proof-service is replaced by a mock.
-  const mocked = dev && state.rows.some((r) => r.placeholder && state.selected.has(key(r))) ? dev : undefined;
-  const outcome = mocked && h('select', {}, ...mocked.mockOutcomes.map(([value, label]) => h('option', { value }, label)));
-  const service = mocked && outcome ? mocked.mockProofService(() => outcome.value as MockOutcome) : { prove, broadcast };
-  setStep(
-    5,
-    outcome && note('warn', 'Dev mode: a fake output is selected, so nothing is sent to the proof-service. ', h('label', {}, 'Simulate: ', outcome)),
-    h('p', {}, 'Making the proof takes about 20–60 seconds. No fee is charged.'),
-    more('The proof-service turns your signature into a zero-knowledge proof and submits the claim. It sees your Bitcoin public key, but the chain never does. To keep the key private, run zkprover yourself.'),
-    h('div', { class: 'actions left' }, claimBtn),
-    log,
-  );
-
-  let claim: ClaimMsg | undefined;
-
-  async function run() {
-    if (state.busy) return;
-    state.busy = true;
-    claimBtn.disabled = true;
-    try {
-      if (state.cfg.broadcastWithProve) {
-        // The service proves and submits in one call; nothing to keep for a retry.
-        const proved = await proveWithRetry(true);
-        if (!proved.txHash) throw new Error('The proof-service did not return a transaction hash.');
-        done({ tx_hash: proved.txHash, destination: state.destination, claimable_utxos: utxos });
-        return;
-      }
-      if (!claim) claim = (await proveWithRetry(false)).claim;
-      log.append(note('info', 'Submitting the claim to the qbtc network…'));
-      done(await service.broadcast(state.cfg, claim));
-    } catch (e) {
-      log.append(note('error', `Claim failed: ${errorText(e)}`), claim ? downloadLink(claim) : '');
-      claimBtn.textContent = claim ? 'Retry submitting' : 'Try again';
-      claimBtn.disabled = false;
-    } finally {
-      state.busy = false;
-    }
+function openStep5(signature: string, status: HTMLElement) {
+  const chosen = state.rows.filter((r) => state.selected.has(key(r)));
+  try {
+    saveSession({
+      chainId: state.chainId,
+      address: state.btc!.address,
+      utxos: chosen.map((r) => ({ txid: r.txid, vout: r.vout })),
+      total: entitled(chosen).toString(),
+      destination: state.destination,
+      referrer: state.referrer,
+      signature,
+      claimsDisabled: state.ctx!.claimsDisabled,
+      mocked: !!dev && chosen.some((r) => r.placeholder),
+    });
+  } catch (e) {
+    return status.replaceChildren(note('error', `Your browser does not let this page keep the claim for the next step: ${errorText(e)}`));
   }
-
-  async function proveWithRetry(submit: boolean): Promise<{ claim: ClaimMsg; txHash?: string }> {
-    const label = submit ? 'Generating proof and submitting the claim…' : 'Generating proof…';
-    const line = note('info', label);
-    log.append(line);
-    const started = Date.now();
-    const timer = setInterval(() => (line.textContent = `${label} ${Math.round((Date.now() - started) / 1000)} s`), 1000);
-    try {
-      for (let attempt = 0; ; attempt++) {
-        try {
-          const res = await service.prove(state.cfg, {
-            signature: state.signature,
-            bitcoin_address: state.btc!.address,
-            utxos,
-            claimer_address: state.destination,
-            referrer_address: state.referrer || undefined,
-            chain_id: state.chainId,
-            broadcast: submit || undefined,
-          });
-          line.className = 'note ok';
-          line.textContent = `Proof generated in ${Math.round((Date.now() - started) / 1000)} s.`;
-          return {
-            claim: {
-              claimer: state.destination,
-              bitcoin_address: state.btc!.address,
-              utxos,
-              proof: res.proof,
-              pub_key_hash_sha256: res.pub_key_hash_sha256,
-              referrer: state.referrer || undefined,
-            },
-            txHash: res.tx_hash,
-          };
-        } catch (e) {
-          // 503: every proving slot is busy. Wait and try again for a while.
-          if (e instanceof ServiceError && e.status === 503 && attempt < 30) {
-            line.textContent = 'The prover is busy, waiting for a free slot…';
-            await new Promise((r) => setTimeout(r, 10_000));
-            continue;
-          }
-          throw e;
-        }
-      }
-    } finally {
-      clearInterval(timer);
-    }
-  }
-
-  function done(res: Pick<BroadcastResponse, 'tx_hash' | 'destination' | 'claimable_utxos'>) {
-    const link = state.cfg.txExplorerUrl ? state.cfg.txExplorerUrl.replace('{hash}', res.tx_hash) : '';
-    claimBtn.remove();
-    log.append(
-      note('ok',
-        h('strong', {}, 'Claim submitted. '),
-        `${res.claimable_utxos.length} output${res.claimable_utxos.length === 1 ? '' : 's'} will be credited to `,
-        h('code', {}, res.destination),
-        ' once the transaction is included in a block (a few seconds).',
-      ),
-      h('p', {}, 'Transaction: ', link ? h('a', { href: link, target: '_blank', rel: 'noopener' }, res.tx_hash) : h('code', {}, res.tx_hash)),
-      h('button', { onclick: () => location.reload() }, 'Claim another address'),
-    );
-  }
-}
-
-function downloadLink(claim: ClaimMsg): Node {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(claim, null, 2)], { type: 'application/json' }));
-  return h('p', { class: 'muted' },
-    'Your proof is still valid. ',
-    h('a', { href: url, download: `qbtc-claim-${claim.bitcoin_address}.json` }, 'Download the claim'),
-    ' to submit it later (POST /broadcast).',
-  );
+  setStep(4, h('div', { class: 'summary' }, '✓ Message signed', h('a', { class: 'meta', href: `prove.html${location.search}` }, 'Continue to the last step')));
+  location.assign(`prove.html${location.search}`);
 }
 
 // ---------------------------------------------------------------------------

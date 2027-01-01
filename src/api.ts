@@ -227,3 +227,16 @@ export function broadcast(cfg: Config, msg: ClaimMsg): Promise<BroadcastResponse
     2 * 60_000,
   );
 }
+
+/**
+ * Whether the proof-service can submit a claim proved elsewhere. Builds without
+ * /broadcast answer 404; builds with it refuse a GET with another status.
+ */
+export async function canBroadcast(cfg: Config): Promise<boolean> {
+  try {
+    await request(`${cfg.proofServiceUrl}/broadcast`, undefined, 10_000);
+  } catch (e) {
+    return !(e instanceof ServiceError && e.status === 404);
+  }
+  return true;
+}

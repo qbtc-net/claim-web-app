@@ -195,6 +195,12 @@ export function extractSignature(pasted: string): string {
   return lines.length ? lines[lines.length - 1] : '';
 }
 
+/** The public key that made a 65-byte BIP-137 signature of a message. */
+function recoverKey(sig: Uint8Array, messageText: string) {
+  const recovered = concat(Uint8Array.of((sig[0] - 27) & 3), sig.slice(1, 65));
+  return secp256k1.Point.fromBytes(secp256k1.recoverPublicKey(recovered, bitcoinSignedMessageDigest(messageText), { prehash: false }));
+}
+
 /**
  * Checks a base64 signature the way the proof-service will, and recovers the
  * signing key to confirm it belongs to the address, so a wrong signature is
@@ -225,15 +231,12 @@ export function checkSignature(signatureB64: string, messageText: string, expect
       reason: 'This signature was made with an uncompressed public key. Only addresses from a compressed key can claim.',
     };
   }
-  const recovery = (header - 27) & 3;
-  let pub: Uint8Array;
+  let compressed: Uint8Array;
   try {
-    const recovered = concat(Uint8Array.of(recovery), sig.slice(1, 65));
-    pub = secp256k1.recoverPublicKey(recovered, bitcoinSignedMessageDigest(messageText), { prehash: false });
+    compressed = recoverKey(sig, messageText).toBytes(true);
   } catch {
     return { ok: false, reason: 'No public key can be recovered from this signature for this message.' };
   }
-  const compressed = secp256k1.Point.fromBytes(pub).toBytes(true);
   const h160 = ripemd160(sha256(compressed));
   if (hex.encode(h160) !== hex.encode(expectedHash160)) {
     return {
@@ -244,6 +247,32 @@ export function checkSignature(signatureB64: string, messageText: string, expect
     };
   }
   return { ok: true, signature: base64.encode(sig), pubKeyHash160: h160 };
+}
+
+/** What the proof is made from, as the prover reads it (prover/src/claim.rs): 32-byte hex fields. All but the hash are secret. */
+export interface ClaimWitness {
+  message_hash: string;
+  signature_r: string;
+  signature_s: string;
+  public_key_x: string;
+  public_key_y: string;
+}
+
+/** The prover's input for a signature that checkSignature accepted, and the public key hash the claim names. */
+export function claimWitness(signatureB64: string, messageText: string): { witness: ClaimWitness; pubKeyHash: string } {
+  const sig = base64.decode(signatureB64);
+  const key = recoverKey(sig, messageText);
+  const xy = key.toBytes(false);
+  return {
+    witness: {
+      message_hash: hex.encode(bitcoinSignedMessageDigest(messageText)),
+      signature_r: hex.encode(sig.slice(1, 33)),
+      signature_s: hex.encode(sig.slice(33, 65)),
+      public_key_x: hex.encode(xy.slice(1, 33)),
+      public_key_y: hex.encode(xy.slice(33, 65)),
+    },
+    pubKeyHash: hex.encode(sha256(key.toBytes(true))),
+  };
 }
 
 /** Converts a Ledger signMessage result {v, r, s} to a compressed-key BIP-137 base64 signature. */
