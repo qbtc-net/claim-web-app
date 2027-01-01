@@ -20,9 +20,9 @@ blinding could reveal the signature or public key the proof is meant to hide.
 ```
 
 The result is committed, so the page builds without Rust. Run this again after
-every change here. It needs a nightly toolchain with `rust-src`, and
-`wasm-bindgen-cli` in the version `Cargo.lock` names. The committed files were
-built with rustc 1.99.0-nightly (1ed2df61a, 2026-08-04).
+every change here. The script names the nightly toolchain and the
+`wasm-bindgen-cli` it needs; with those the output is the same byte for byte on
+any machine. CI builds it again and fails if the committed files differ.
 
 `relaxed/` is the fast build. It needs relaxed SIMD with a fused multiply-add;
 `isSupported()` tells whether the processor has one. `simd/` is for everything
@@ -76,6 +76,10 @@ Where it does less work than gnark: the quotient uses 3 cosets instead of 4 (2 f
 ```sh
 cargo test --release     # kernels against arkworks, prover on a synthetic circuit
 ```
+
+Blinding has its own tests: every random value of a proof is in one struct,
+a proof with the same values is the same proof, and each value changes the
+commitment it hides.
 
 Against gnark, with the two setup files at hand:
 

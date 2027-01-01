@@ -5,6 +5,8 @@
 use crate::key::{Key, VerifyingKey};
 use crate::msm::Aff;
 use crate::mul::from_ark;
+#[cfg(test)]
+use crate::prover::Blinding;
 use crate::prover::Prover;
 use ark_bn254::{Fr, G1Affine, G1Projective, G2Affine};
 use ark_ec::{AffineRepr, CurveGroup};
@@ -186,10 +188,80 @@ mod tests {
     fn proofs_are_blinded() {
         let prover = prover(6).unwrap();
         let (a, b) = (prover.prove(&witness(), &|_| {}).unwrap(), prover.prove(&witness(), &|_| {}).unwrap());
-        for (x, y) in a.lro.iter().zip(&b.lro).chain([(&a.z, &b.z), (&a.commitment, &b.commitment)]) {
+        for (x, y) in
+            a.lro.iter().zip(&b.lro).chain(a.h.iter().zip(&b.h)).chain([(&a.z, &b.z), (&a.commitment, &b.commitment)])
+        {
             assert_ne!(x, y);
         }
         assert!(a.values.iter().zip(&b.values).all(|(x, y)| x != y));
+    }
+
+    fn blinding() -> Blinding {
+        let mut k = 0u64;
+        let mut next = || {
+            k += 1;
+            Fr::from(1000 + k)
+        };
+        Blinding {
+            lro: [[next(), next()], [next(), next()], [next(), next()]],
+            z: [next(), next(), next()],
+            commitment: [next(), next()],
+            quotient: [next(), next()],
+        }
+    }
+
+    /// With its blinding fixed, a proof is always the same: no randomness
+    /// reaches it by another way.
+    #[test]
+    fn blinding_is_the_only_randomness() {
+        let prover = prover(9).unwrap();
+        let prove = || prover.prove_blinded(&witness(), &blinding(), &|_| {}).unwrap().to_bytes();
+        assert_eq!(prove(), prove());
+    }
+
+    /// Each blinding value reaches the commitment it hides and leaves alone the
+    /// ones made before it. Every proof here checks itself.
+    #[test]
+    fn every_blinding_value_is_used() {
+        let prover = prover(9).unwrap();
+        let w = witness();
+        let base = prover.prove_blinded(&w, &blinding(), &|_| {}).unwrap();
+        // the order in which the prover commits
+        let commitments = |p: &Proof| [p.commitment, p.lro[0], p.lro[1], p.lro[2], p.z, p.h[0]];
+        type Change = (usize, fn(&mut Blinding));
+        let changes: [Change; 11] = [
+            (0, |b| b.commitment[0] += Fr::one()),
+            (0, |b| b.commitment[1] += Fr::one()),
+            (1, |b| b.lro[0][0] += Fr::one()),
+            (1, |b| b.lro[0][1] += Fr::one()),
+            (2, |b| b.lro[1][0] += Fr::one()),
+            (2, |b| b.lro[1][1] += Fr::one()),
+            (3, |b| b.lro[2][0] += Fr::one()),
+            (3, |b| b.lro[2][1] += Fr::one()),
+            (4, |b| b.z[0] += Fr::one()),
+            (4, |b| b.z[2] += Fr::one()),
+            (5, |b| b.quotient[0] += Fr::one()),
+        ];
+        for (i, (hidden, change)) in changes.iter().enumerate() {
+            let mut blind = blinding();
+            change(&mut blind);
+            let p = commitments(&prover.prove_blinded(&w, &blind, &|_| {}).unwrap());
+            let b = commitments(&base);
+            assert_ne!(p[*hidden], b[*hidden], "change {i}");
+            assert_eq!(p[..*hidden], b[..*hidden], "change {i}");
+            // the independent wire columns
+            if (1..=3).contains(hidden) {
+                for j in (1..=3).filter(|j| j != hidden) {
+                    assert_eq!(p[j], b[j], "change {i}");
+                }
+            }
+        }
+        let mut blind = blinding();
+        blind.quotient[1] += Fr::one();
+        let p = prover.prove_blinded(&w, &blind, &|_| {}).unwrap();
+        assert_eq!((p.lro, p.z, p.commitment), (base.lro, base.z, base.commitment));
+        assert_eq!(p.h[0], base.h[0]);
+        assert!(p.h[1] != base.h[1] && p.h[2] != base.h[2]);
     }
 
     #[test]

@@ -161,6 +161,10 @@ npm run build      # static site in dist/
 npm run serve      # serves dist/ and prepares the proving key
 ```
 
+CI (`.github/workflows/ci.yml`) runs the build and the tests. It also builds
+`public/prover` again from `prover/` and fails if the committed WebAssembly
+differs from it by one byte.
+
 ### Back ends without CORS headers
 
 The dev and preview servers can forward to a back end that sends no CORS

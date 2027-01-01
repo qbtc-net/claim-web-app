@@ -46,14 +46,33 @@ pub struct Prover {
 /// Receives the name of each step as it starts.
 pub type Progress<'a> = &'a dyn Fn(&'static str);
 
-/// Blinding polynomials: degree 1 for L, R, O and 2 for Z.
-struct Blinding {
-    lro: [Vec<Fr>; 3],
-    z: Vec<Fr>,
+/// Every random value of a proof; with them fixed, proving is deterministic.
+/// They are what hides the witness, as in gnark with its
+/// `WithStatisticalZeroKnowledge` option:
+///
+/// - L, R and O get b(X) (X^n - 1) with b of degree 1: each is opened once;
+/// - Z gets one with b of degree 2: it is opened at zeta and at omega zeta;
+/// - the committed values get two random values on rows where Qcp is zero;
+/// - the quotient's three parts get r0 X^(n+2) - r0 and r1 X^(n+2) - r1 across
+///   their seams, so that their commitments are random too.
+#[derive(Clone)]
+pub(crate) struct Blinding {
+    pub lro: [[Fr; 2]; 3],
+    pub z: [Fr; 3],
+    pub commitment: [Fr; 2],
+    pub quotient: [Fr; 2],
 }
 
-fn randoms(n: usize) -> Result<Vec<Fr>, String> {
-    (0..n).map(|_| random_fr()).collect()
+impl Blinding {
+    pub fn random() -> Result<Self, String> {
+        let r = || random_fr();
+        Ok(Self {
+            lro: [[r()?, r()?], [r()?, r()?], [r()?, r()?]],
+            z: [r()?, r()?, r()?],
+            commitment: [r()?, r()?],
+            quotient: [r()?, r()?],
+        })
+    }
 }
 
 /// Applies `f(i, &mut a[i], &mut a[i + 1])` to pairs, in parallel.
@@ -167,13 +186,16 @@ impl Prover {
     /// Proves the statement for a full witness (public, then secret inputs).
     /// The proof is checked before it is returned.
     pub fn prove(&self, witness: &[Fr], progress: Progress) -> Result<Proof, String> {
+        self.prove_blinded(witness, &Blinding::random()?, progress)
+    }
+
+    pub(crate) fn prove_blinded(&self, witness: &[Fr], blind: &Blinding, progress: Progress) -> Result<Proof, String> {
         let key = &self.key;
         let n = key.n();
         if witness.len() != key.public + key.secret {
             return Err(format!("witness has {} values, want {}", witness.len(), key.public + key.secret));
         }
         let public = &witness[..key.public];
-        let blind = Blinding { lro: [randoms(2)?, randoms(2)?, randoms(2)?], z: randoms(3)? };
 
         progress("witness");
         let mut committed = Vec::new();
@@ -187,8 +209,8 @@ impl Prover {
                 committed[key.public + c as usize] = from_ark(v);
             }
             // rows where Qcp is zero: these two values blind the commitment
-            committed[key.public + key.commitment_index] = from_ark(&random_fr()?);
-            committed[key.rows() - 1] = from_ark(&random_fr()?);
+            committed[key.public + key.commitment_index] = from_ark(&blind.commitment[0]);
+            committed[key.rows() - 1] = from_ark(&blind.commitment[1]);
             commitment = msm(key.lagrange(), &committed[..key.rows()]).into_affine();
             Ok(hash_commitment(&commitment))
         })?;
@@ -231,7 +253,16 @@ impl Prover {
         drop(qk);
         progress("commit to quotient");
         let parts: Vec<&[W]> = h.chunks_exact(n + 2).collect();
-        let h_digests = [self.commit(parts[0]), self.commit(parts[1]), self.commit(parts[2])];
+        // The parts are h[..n+2] + r0 X^(n+2), h[n+2..2n+4] - r0 + r1 X^(n+2)
+        // and h[2n+4..] - r1; their sum with X^(n+2) and X^(2n+4) stays h.
+        let [r0, r1] = blind.quotient;
+        let (one, top) = (G1Projective::from(key.low[0]), G1Projective::from(key.high[2]));
+        let h_digests = [
+            self.commit(parts[0]) + top * r0,
+            self.commit(parts[1]) - one * r0 + top * r1,
+            self.commit(parts[2]) - one * r1,
+        ];
+        let h_digests = G1Projective::normalize_batch(&h_digests).try_into().expect("three points");
         let zeta = zeta(&mut t, &h_digests);
 
         progress("open");
@@ -264,6 +295,8 @@ impl Prover {
         for (p, k) in parts.iter().zip(&lin.h) {
             add_scaled(&mut folded, p, k);
         }
+        add_to(&mut folded[n + 2], lin.h[0] * r0 + lin.h[1] * r1);
+        add_to(&mut folded[0], -(lin.h[1] * r0 + lin.h[2] * r1));
         drop(h);
         drop(pi);
         values[0] = evaluate(&folded, zeta);

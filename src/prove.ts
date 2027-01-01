@@ -63,6 +63,7 @@ function renderStep5(cfg: Config, session: ClaimSession, submits: boolean, devMo
   let method: Method = noDevice ? 'service' : 'device';
   /** A finished claim that was not submitted yet. */
   let claim: ClaimMsg | undefined;
+  let proofTime = '';
 
   const choice = (value: Method, title: string, tag: string, text: string, unavailable: string | false = false) =>
     h('label', { class: unavailable ? 'method off' : 'method' },
@@ -188,7 +189,21 @@ function renderStep5(cfg: Config, session: ClaimSession, submits: boolean, devMo
   }
 
   async function onDevice(circle: ProgressCircle, signal: AbortSignal): Promise<Submitted> {
-    const proof = await proveOnDevice(witness, (m) => (m.type === 'step' ? circle.step(m.id, m.title) : circle.progress(m.done, m.detail)), signal);
+    const started = performance.now();
+    const times: { step: string; ms: number }[] = [];
+    let last = started;
+    const proof = await proveOnDevice(witness, (m) => {
+      if (m.type === 'progress') return circle.progress(m.done, m.detail);
+      const now = performance.now();
+      if (times.length) times[times.length - 1].ms = Math.round(now - last);
+      times.push({ step: m.title ?? m.id, ms: 0 });
+      last = now;
+      circle.step(m.id, m.title);
+    }, signal);
+    const end = performance.now();
+    if (times.length) times[times.length - 1].ms = Math.round(end - last);
+    proofTime = `The proof was made in this browser in ${Math.round((end - started) / 100) / 10} s.`;
+    if (import.meta.env.DEV) console.table(times);
     claim = toClaim(Array.from(proof, (b) => b.toString(16).padStart(2, '0')).join(''), pubKeyHash);
     return submit(circle);
   }
@@ -248,6 +263,7 @@ function renderStep5(cfg: Config, session: ClaimSession, submits: boolean, devMo
         h('code', {}, res.destination),
         ' once the transaction is included in a block (a few seconds).',
       ),
+      proofTime && h('p', { class: 'muted' }, proofTime),
       h('p', {}, 'Transaction: ', link ? h('a', { href: link, target: '_blank', rel: 'noopener' }, res.tx_hash) : h('code', {}, res.tx_hash)),
       h('button', { onclick: () => location.assign(startPage) }, 'Claim another address'),
     );

@@ -95,7 +95,11 @@ impl Key {
             && self.commitment_index < self.constraints
             && self.coefficients.len() > COEFF_MINUS_ONE as usize
             && self.lagrange.len() == self.n()
-            && self.committed.iter().all(|&c| (c as usize) < self.constraints);
+            && self.committed.iter().all(|&c| (c as usize) < self.constraints)
+            // the two rows that blind the committed values: distinct, and
+            // holding no committed value
+            && self.commitment_index + 1 < self.constraints
+            && self.committed.iter().all(|&c| c as usize != self.commitment_index && c as usize + 1 != self.constraints);
         ok.then_some(()).ok_or("prover key is inconsistent".into())
     }
 
