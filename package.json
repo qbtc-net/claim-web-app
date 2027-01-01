@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "serve": "node serve.mjs",
+    "prover-key": "node server/prover-key.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

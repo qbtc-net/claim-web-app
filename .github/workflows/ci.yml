@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+
+  # public/prover is committed so the page builds without Rust. This job builds
+  # it again from prover/ and fails if the result differs by one byte, so that
+  # the WebAssembly the page serves is the one its source describes.
+  prover:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: prover
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: |
+          # the stable version rust-toolchain.toml names, for the native tests
+          rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)" \
+            --profile minimal --component clippy,rustfmt
+          # the nightly build-wasm.sh uses
+          rustup toolchain install "$(sed -n 's/^NIGHTLY=//p' build-wasm.sh)" \
+            --profile minimal --component rust-src --target wasm32-unknown-unknown
+      - name: Install wasm-bindgen
+        run: |
+          version=$(sed -n 's/^WASM_BINDGEN_VERSION=//p' build-wasm.sh)
+          sha256=$(sed -n 's/^WASM_BINDGEN_SHA256=//p' build-wasm.sh)
+          archive="$RUNNER_TEMP/wasm-bindgen.tar.gz"
+          curl -sSfL -o "$archive" \
+            "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$version/wasm-bindgen-$version-x86_64-unknown-linux-musl.tar.gz"
+          echo "$sha256  $archive" | sha256sum -c
+          tar xzf "$archive" -C "$RUNNER_TEMP" --strip-components=1
+          echo "WASM_BINDGEN=$RUNNER_TEMP/wasm-bindgen" >> "$GITHUB_ENV"
+      - run: cargo fmt --check
+      - run: cargo clippy --release --all-targets -- -D warnings
+      - run: cargo test --release
+      - run: ./build-wasm.sh
+      - name: Compare with the committed build
+        run: |
+          changes=$(git status --porcelain -- ../public/prover)
+          if [ -n "$changes" ]; then
+            echo "$changes"
+            echo "::error::public/prover is not what prover/ builds. Run prover/build-wasm.sh and commit the result."
+            exit 1
+          fi

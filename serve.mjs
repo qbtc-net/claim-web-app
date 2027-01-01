@@ -1,15 +1,19 @@
 // Serves the built page (dist/, or SITE_DIR) on http://localhost:<PORT> and
 // forwards /proof-service/* to PROOF_SERVICE and, when LCD_PROXY is set,
 // /lcd/* to that qbtc REST node, for back ends that send no CORS headers.
-// Plain Node 14+, no dependencies.
+// On start it also prepares the key for proving in the browser, see
+// server/prover-key.mjs. Node 20.19+, no dependencies.
 //   PROOF_SERVICE=http://<host>:8090 node serve.mjs
 //   PROOF_SERVICE=http://<host>:8090 LCD_PROXY=http://<host>:1317 node serve.mjs
 //   PORT=8000 SITE_DIR=./site PROOF_SERVICE=http://<host>:8090 node serve.mjs
+//   PROVER_KEY_SOURCE=<URL or folder with circuit.cs and proving.key> node serve.mjs
+//   PROVER_KEY_DIR=/var/cache/qbtc node serve.mjs   where the finished key is kept
 import http from 'http';
 import https from 'https';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { KEY_PATH, ProverKey, isolationHeaders } from './server/prover-key.mjs';
 
 const PORT = Number(process.env.PORT || 5180);
 const PROOF_SERVICE = new URL(process.env.PROOF_SERVICE || 'http://localhost:8090');
@@ -29,7 +33,15 @@ const TYPES = {
   '.png': 'image/png',
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
+  '.wasm': 'application/wasm',
 };
+
+const proverKey = new ProverKey({
+  source: process.env.PROVER_KEY_SOURCE,
+  dir: process.env.PROVER_KEY_DIR,
+  module: path.join(SITE, 'prover', 'simd'),
+});
+proverKey.start();
 
 function proxy(req, res, target, upstreamPath) {
   const secure = target.protocol === 'https:';
@@ -66,6 +78,8 @@ http
         return proxy(req, res, target, url.pathname.slice(prefix.length) + url.search);
       }
     }
+    for (const [name, value] of Object.entries(isolationHeaders(url.pathname))) res.setHeader(name, value);
+    if (url.pathname === KEY_PATH) return proverKey.handle(req, res);
     let file = path.normalize(path.join(SITE, decodeURIComponent(url.pathname)));
     if (file !== SITE && !file.startsWith(SITE + path.sep)) return res.writeHead(403).end();
     if (url.pathname.endsWith('/')) file = path.join(file, 'index.html');

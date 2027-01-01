@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv } from 'vite';
 import { nodePolyfills } from 'vite-plugin-node-polyfills';
+import { proverPlugin } from './server/vite-plugin.mjs';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '.', '');
@@ -14,8 +15,12 @@ export default defineConfig(({ mode }) => {
     // Relative asset paths, so dist/ can be served from any sub-path.
     base: './',
     // The Ledger libraries expect Node's Buffer.
-    plugins: [nodePolyfills({ include: ['buffer'], globals: { Buffer: true } })],
-    build: { target: 'es2022', chunkSizeWarningLimit: 1500 },
+    plugins: [
+      nodePolyfills({ include: ['buffer'], globals: { Buffer: true } }),
+      proverPlugin({ source: env.PROVER_KEY_SOURCE, dir: env.PROVER_KEY_DIR }),
+    ],
+    build: { target: 'es2022', chunkSizeWarningLimit: 1500, rollupOptions: { input: ['index.html', 'prove.html'] } },
+    worker: { format: 'es' },
     server: { port: 5173, proxy },
     preview: { proxy },
   };
